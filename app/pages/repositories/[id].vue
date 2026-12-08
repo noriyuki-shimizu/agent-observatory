@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import type { RepositoryDetail } from '~~/shared/types'
+import { periodQuery } from '~~/shared/utils/period'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
-const days = ref(30)
+const period = ref(lastDays(30))
+const periodParams = computed(() => periodQuery(period.value))
 
-const { data, error, refresh } = await useFetch<RepositoryDetail>(() => `/api/repositories/${id.value}`, { query: { days }, watch: [days] })
+const { data, error, refresh } = await useFetch<RepositoryDetail>(() => `/api/repositories/${id.value}`, { query: periodParams })
 usePolling(refresh, 5000)
 
 const byBranch = computed(() => {
@@ -31,12 +33,7 @@ async function remove() {
     </header>
 
     <div class="toolbar">
-      <select v-model="days" aria-label="期間">
-        <option :value="7">7 日</option>
-        <option :value="30">30 日</option>
-        <option :value="90">90 日</option>
-        <option :value="0">すべて</option>
-      </select>
+      <PeriodPicker v-model="period" :presets="[PERIOD_7D, PERIOD_30D, PERIOD_90D, PERIOD_ALL]" />
       <button class="danger" @click="remove">登録から外す</button>
     </div>
 

@@ -15,6 +15,7 @@ import type {
   UsageBucket,
   UsageOverview,
 } from '~~/shared/types'
+import { containsDay, toDay, type ResolvedPeriod } from '~~/shared/utils/period'
 import { loadAllFacts, type SessionFacts } from './facts'
 import { claudeDir } from './paths'
 import { listSessionFiles, listSessions } from './sessions'
@@ -26,8 +27,8 @@ export interface FactSet {
 }
 
 /** 期間内のセッションと、その事実（使用量・検索・権限の元データ）を用意する */
-export async function loadFactSet(days: number, repositories: Repository[], options: { includeChat?: boolean } = {}): Promise<FactSet> {
-  const sessions = await listSessions({ days, repositories, includeChat: options.includeChat })
+export async function loadFactSet(period: ResolvedPeriod, repositories: Repository[], options: { includeChat?: boolean } = {}): Promise<FactSet> {
+  const sessions = await listSessions({ period, repositories, includeChat: options.includeChat })
   const wanted = new Set(sessions.map((s) => s.id))
   const files = (await listSessionFiles({ includeChat: options.includeChat })).filter((f) => wanted.has(f.id))
   const facts = await loadAllFacts(files.map((f) => ({ id: f.id, path: f.path, mtimeMs: f.mtimeMs, size: f.size })))
@@ -46,7 +47,11 @@ const add = (a: TokenUsage, b: TokenUsage): TokenUsage => ({
 
 const MAX_HITS = 100
 
-export function searchFacts(set: FactSet, query: string, kind: DocKind | 'all', source: SessionSource | 'all' = 'all'): SearchResult {
+/** 時刻が読めない行は、落とさず残す */
+const rowInPeriod = (period: ResolvedPeriod, ts: string) => Number.isNaN(Date.parse(ts)) || containsDay(period, toDay(Date.parse(ts)))
+
+/** period を渡すと、セッションの期間だけでなく、1 行ごとの日付でも絞る（長く続いたセッションから期間外の行を拾わない） */
+export function searchFacts(set: FactSet, query: string, kind: DocKind | 'all', source: SessionSource | 'all' = 'all', period?: ResolvedPeriod): SearchResult {
   const byIdAll = new Map(set.sessions.map((s) => [s.id, s]))
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
   const hits: SearchHit[] = []
@@ -58,6 +63,7 @@ export function searchFacts(set: FactSet, query: string, kind: DocKind | 'all', 
       if (!s || (source !== 'all' && s.source !== source)) continue
       for (const d of facts.docs) {
         if (kind !== 'all' && d.k !== kind) continue
+        if (period && !rowInPeriod(period, d.ts)) continue
         const haystack = d.t.toLowerCase()
         if (!terms.every((t) => haystack.includes(t))) continue
         total++
@@ -93,15 +99,9 @@ function bucketsOf(map: Map<string, { label: string; usage: TokenUsage; ids: Set
     .sort((a, b) => b.usage.output + b.usage.input + b.usage.cacheCreate - (a.usage.output + a.usage.input + a.usage.cacheCreate))
 }
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const localDay = (ms: number) => {
-  const d = new Date(ms)
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
-
-export function buildUsage(set: FactSet, days: number, repositories: Repository[], now = Date.now()): UsageOverview {
-  // セッションは期間より前に始まっていることがあるので、応答の日付で期間に絞る（0 = すべて）
-  const since = days > 0 ? localDay(now - (days - 1) * 86_400_000) : ''
+export function buildUsage(set: FactSet, period: ResolvedPeriod, repositories: Repository[]): UsageOverview {
+  // セッションは期間の前後にまたがることがあるので、応答の日付で期間に絞る（from / to が空なら下限・上限なし）
+  const inPeriod = (date: string) => containsDay(period, date)
   const byDay = new Map<string, { label: string; usage: TokenUsage; ids: Set<string> }>()
   const byModel = new Map<string, { label: string; usage: TokenUsage; ids: Set<string> }>()
   const byRepo = new Map<string, { label: string; usage: TokenUsage; ids: Set<string> }>()
@@ -122,7 +122,7 @@ export function buildUsage(set: FactSet, days: number, repositories: Repository[
   for (const s of set.sessions) {
     const facts = set.facts.get(s.id)
     if (!facts) continue
-    const inRange = Object.entries(facts.usage).filter(([key]) => key.split('|')[0]! >= since)
+    const inRange = Object.entries(facts.usage).filter(([key]) => inPeriod(key.split('|')[0]!))
     if (inRange.length === 0) continue
     const usage = inRange.reduce((acc, [, u]) => add(acc, u), emptyUsage())
     total = add(total, usage)
@@ -140,7 +140,9 @@ export function buildUsage(set: FactSet, days: number, repositories: Repository[
   top.sort((a, b) => b.usage.output + b.usage.cacheCreate + b.usage.input - (a.usage.output + a.usage.cacheCreate + a.usage.input))
 
   return {
-    days,
+    days: period.days,
+    from: period.from,
+    to: period.to,
     sessions: new Set(byDay.size ? [...byDay.values()].flatMap((v) => [...v.ids]) : []).size,
     total,
     byDay: bucketsOf(byDay).sort((a, b) => a.key.localeCompare(b.key)),
@@ -180,7 +182,7 @@ export async function readAllowRules(): Promise<{ rules: string[]; readable: boo
   }
 }
 
-export function buildPermissions(set: FactSet, days: number, allow: { rules: string[]; readable: boolean }): PermissionReport {
+export function buildPermissions(set: FactSet, period: ResolvedPeriod, allow: { rules: string[]; readable: boolean }): PermissionReport {
   const tools = new Map<string, number>()
   const prefixes = new Map<string, { count: number; ids: Set<string> }>()
   const denied: DeniedCall[] = []
@@ -208,7 +210,9 @@ export function buildPermissions(set: FactSet, days: number, allow: { rules: str
     }))
     .sort((a, b) => b.count - a.count)
   return {
-    days,
+    days: period.days,
+    from: period.from,
+    to: period.to,
     sessions: set.facts.size,
     toolCounts: [...tools].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
     bashPrefixes: bashPrefixes.slice(0, 60),

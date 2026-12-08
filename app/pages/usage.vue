@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import type { UsageBucket, UsageOverview } from '~~/shared/types'
+import { periodQuery } from '~~/shared/utils/period'
 
-const days = ref(30)
-const { data, error } = useFetch<UsageOverview>('/api/usage', { query: { days }, server: false, lazy: true })
+const period = ref(lastDays(30))
+const query = computed(() => periodQuery(period.value))
+const { data, error } = useFetch<UsageOverview>('/api/usage', { query, server: false, lazy: true })
 
 const dayBars = computed(() => {
   const rows = data.value?.byDay ?? []
@@ -36,11 +38,7 @@ const rows = (b: UsageBucket[]) => b.slice(0, 12)
       </p>
     </header>
     <div class="toolbar">
-      <select v-model="days" aria-label="期間">
-        <option :value="7">7 日</option>
-        <option :value="30">30 日</option>
-        <option :value="90">90 日</option>
-      </select>
+      <PeriodPicker v-model="period" :presets="[PERIOD_7D, PERIOD_30D, PERIOD_90D]" />
     </div>
 
     <p v-if="!data && !error" class="empty">索引を読み込んでいます…（初回は数十秒かかることがあります）</p>

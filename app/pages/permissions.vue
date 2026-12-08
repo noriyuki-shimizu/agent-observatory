@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { PermissionReport } from '~~/shared/types'
+import { periodQuery } from '~~/shared/utils/period'
 
-const days = ref(30)
+const period = ref(lastDays(30))
+const query = computed(() => periodQuery(period.value))
 const hideAllowed = ref(true)
-const { data, error } = useFetch<PermissionReport>('/api/permissions', { query: { days }, server: false, lazy: true })
+const { data, error } = useFetch<PermissionReport>('/api/permissions', { query, server: false, lazy: true })
 
 const candidates = computed(() => (data.value?.bashPrefixes ?? []).filter((b) => !hideAllowed.value || !b.allowed))
 const toolMax = computed(() => Math.max(1, ...(data.value?.toolCounts ?? []).map((t) => t.count)))
@@ -19,11 +21,7 @@ const toolMax = computed(() => Math.max(1, ...(data.value?.toolCounts ?? []).map
       </p>
     </header>
     <div class="toolbar">
-      <select v-model="days" aria-label="期間">
-        <option :value="7">7 日</option>
-        <option :value="30">30 日</option>
-        <option :value="90">90 日</option>
-      </select>
+      <PeriodPicker v-model="period" :presets="[PERIOD_7D, PERIOD_30D, PERIOD_90D]" />
       <label><input v-model="hideAllowed" type="checkbox" style="min-width: 0" /> 許可済みを隠す</label>
     </div>
 

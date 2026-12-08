@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import type { Repository, SessionDetail, SessionSource, SessionSummary, SubagentInfo } from '~~/shared/types'
+import { overlapsPeriod, resolvePeriod, type ResolvedPeriod } from '~~/shared/utils/period'
 import { readJsonl, readTailLines } from './jsonl'
 import { projectsDir } from './paths'
 import { safeText } from './redact'
@@ -92,9 +93,23 @@ async function listChatSessionFiles(): Promise<SessionFile[]> {
   return files
 }
 
+/**
+ * 同じセッション ID のファイルが複数あるときは、新しいものだけ残す。
+ * ワークツリーで始めたセッションを別のディレクトリで再開すると、Claude Code が記録を新しい側へ複製するため、
+ * 同じ ID が複数のプロジェクトフォルダに残る（一覧の二重表示と、使用量の二重計上の原因になる）。
+ */
+export function newestPerId<T extends { id: string; mtimeMs: number; size: number }>(files: T[]): T[] {
+  const byId = new Map<string, T>()
+  for (const f of files) {
+    const kept = byId.get(f.id)
+    if (!kept || f.mtimeMs > kept.mtimeMs || (f.mtimeMs === kept.mtimeMs && f.size > kept.size)) byId.set(f.id, f)
+  }
+  return [...byId.values()]
+}
+
 export async function listSessionFiles(options: { includeChat?: boolean } = {}): Promise<SessionFile[]> {
   const [code, chat] = await Promise.all([listCodeSessionFiles(), options.includeChat ? listChatSessionFiles() : []])
-  return [...code, ...chat]
+  return newestPerId([...code, ...chat])
 }
 
 async function listCodeSessionFiles(): Promise<SessionFile[]> {
@@ -267,11 +282,14 @@ async function mapPool<T, R>(items: T[], size: number, fn: (item: T) => Promise<
   return results
 }
 
-export async function listSessions(options: { days: number; repositories: Repository[]; includeChat?: boolean }): Promise<SessionSummary[]> {
-  const cutoff = options.days > 0 ? Date.now() - options.days * 86_400_000 : 0
-  const files = (await listSessionFiles({ includeChat: options.includeChat })).filter((f) => f.mtimeMs >= cutoff)
+/** period を渡すとそれを使い、無いときは直近 days 日（0 = すべて） */
+export async function listSessions(options: { days?: number; period?: ResolvedPeriod; repositories: Repository[]; includeChat?: boolean }): Promise<SessionSummary[]> {
+  const period = options.period ?? resolvePeriod({ days: String(options.days ?? 30) }, 30)
+  const files = (await listSessionFiles({ includeChat: options.includeChat })).filter((f) => f.mtimeMs >= period.since)
   const summaries = await mapPool(files, 12, (f) => toSummary(f, options.repositories))
-  return summaries.sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))
+  // 範囲指定のときは、期間より後に始まったセッションを外す（開始は中身を読むまで分からない）
+  const inPeriod = period.custom ? summaries.filter((s) => overlapsPeriod(period, s.startedAt, s.lastActivityAt)) : summaries
+  return inPeriod.sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))
 }
 
 async function findSessionFile(id: string): Promise<SessionFile | null> {

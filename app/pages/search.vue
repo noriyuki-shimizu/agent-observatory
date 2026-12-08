@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import type { SearchResult } from '~~/shared/types'
+import { periodQuery, resolvePeriod } from '~~/shared/utils/period'
 
 const route = useRoute()
 const router = useRouter()
 const text = ref(String(route.query.q ?? ''))
 const kind = ref(String(route.query.kind ?? 'all'))
-const days = ref(Number(route.query.days ?? 30))
 const source = ref(String(route.query.source ?? 'all'))
-const submitted = reactive({ q: text.value, kind: kind.value, days: days.value, source: source.value })
+// URL の days / from / to を、サーバーと同じ規則で読む（不正な値は既定の 30 日）
+const initial = resolvePeriod(route.query, 30)
+const period = ref(initial.custom ? { days: initial.days, from: initial.from, to: initial.to } : lastDays(initial.days))
+const searchQuery = () => ({ q: text.value, kind: kind.value, source: source.value, ...periodQuery(period.value) })
+const submitted = ref(searchQuery())
 
 const { data, error } = useFetch<SearchResult>('/api/search', { query: submitted, server: false, lazy: true })
 
 function submit() {
-  Object.assign(submitted, { q: text.value, kind: kind.value, days: days.value, source: source.value })
-  router.replace({ query: { q: text.value, kind: kind.value, days: String(days.value), source: source.value } })
+  submitted.value = searchQuery()
+  router.replace({ query: Object.fromEntries(Object.entries(submitted.value).map(([k, v]) => [k, String(v)])) })
 }
 
 const KIND_LABEL: Record<string, string> = { prompt: '指示', reply: '応答', tool: 'ツール', commit: 'コミット', file: '編集ファイル', pr: 'PR' }
@@ -41,12 +45,7 @@ const KIND_LABEL: Record<string, string> = { prompt: '指示', reply: '応答', 
         <option value="code">Code のみ</option>
         <option value="chat">Chat のみ</option>
       </select>
-      <select v-model.number="days" aria-label="期間">
-        <option :value="7">7 日</option>
-        <option :value="30">30 日</option>
-        <option :value="90">90 日</option>
-        <option :value="0">すべて</option>
-      </select>
+      <PeriodPicker v-model="period" :presets="[PERIOD_7D, PERIOD_30D, PERIOD_90D, PERIOD_ALL]" />
       <button class="primary" type="submit">検索</button>
     </form>
 

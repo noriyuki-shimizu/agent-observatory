@@ -63,7 +63,8 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 input, select, button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font: inherit; }
 input { min-width: 220px; }
 /* 標準の矢印は右端に詰まって見えるため、自前の矢印と十分な右余白にする */
-select {
+select,
+.picker__trigger {
   appearance: none;
   padding-right: 32px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a93a8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -72,6 +73,8 @@ select {
   background-size: 10px 6px;
 }
 button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .4; }
+button:disabled:hover { border-color: var(--line); }
 button:hover { border-color: var(--accent); }
 button.primary { background: #2a4a7d; border-color: #3b64a3; }
 button.danger:hover { border-color: var(--err); color: var(--err); }
@@ -136,3 +139,26 @@ details > summary::-webkit-details-marker { display: none; }
 .hit:first-child { border-top: 0; }
 .hit__text { font-family: var(--mono); font-size: 12px; word-break: break-all; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* 期間の選択（プリセット + 月カレンダー） */
+.picker { position: relative; }
+.picker__trigger { text-align: left; min-width: 120px; }
+.picker__panel { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; display: flex; gap: 14px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
+.picker__presets { list-style: none; margin: 0; padding: 0 12px 0 0; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; min-width: 96px; }
+.picker__preset { width: 100%; text-align: left; border-color: transparent; background: transparent; }
+.picker__preset.is-active { color: var(--accent); background: var(--panel-2); border-color: #2e4a75; }
+.picker__cal { width: 252px; }
+.picker__nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.picker__nav button { width: 30px; padding: 2px 0; line-height: 1.2; }
+.picker__weekdays, .picker__grid { display: grid; grid-template-columns: repeat(7, 36px); }
+.picker__weekdays { color: var(--muted); font-size: 11px; text-align: center; margin-bottom: 2px; }
+.picker__day { width: 36px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: 0; background: transparent; font-variant-numeric: tabular-nums; }
+.picker__day.is-out { color: var(--muted); opacity: .55; }
+.picker__day.is-today { border-color: var(--line); }
+.picker__day.is-in-range { background: #1c2a44; }
+.picker__day.is-start, .picker__day.is-end { background: #2a4a7d; color: #fff; opacity: 1; }
+.picker__day.is-start { border-radius: 6px 0 0 6px; }
+.picker__day.is-end { border-radius: 0 6px 6px 0; }
+.picker__day.is-start.is-end { border-radius: 6px; }
+.picker__day:focus-visible, .picker__preset:focus-visible, .picker__nav button:focus-visible, .picker__trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.picker__hint { margin: 8px 0 0; color: var(--muted); font-size: 12px; min-height: 3.2em; }

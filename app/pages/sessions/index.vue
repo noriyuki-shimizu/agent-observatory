@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { SessionSummary } from '~~/shared/types'
+import { periodQuery } from '~~/shared/utils/period'
 
-const days = ref(7)
+const period = ref(lastDays(7))
+const periodParams = computed(() => periodQuery(period.value))
 const query = ref('')
 const status = ref<'all' | 'running'>('all')
 const source = ref<'all' | 'scheduled' | 'manual'>('all')
 
-const { data, refresh } = await useFetch<SessionSummary[]>('/api/sessions', { query: { days } })
+const { data, refresh } = await useFetch<SessionSummary[]>('/api/sessions', { query: periodParams })
 usePolling(refresh, 5000)
 
 const filtered = computed(() => {
@@ -29,13 +31,7 @@ const filtered = computed(() => {
     </header>
     <div class="toolbar">
       <input v-model="query" type="search" placeholder="タイトル・パス・ブランチで絞り込み" aria-label="絞り込み" />
-      <select v-model="days" aria-label="期間">
-        <option :value="1">24 時間</option>
-        <option :value="7">7 日</option>
-        <option :value="30">30 日</option>
-        <option :value="90">90 日</option>
-        <option :value="0">すべて</option>
-      </select>
+      <PeriodPicker v-model="period" :presets="[PERIOD_24H, PERIOD_7D, PERIOD_30D, PERIOD_90D, PERIOD_ALL]" />
       <select v-model="status" aria-label="状態">
         <option value="all">すべての状態</option>
         <option value="running">実行中のみ</option>

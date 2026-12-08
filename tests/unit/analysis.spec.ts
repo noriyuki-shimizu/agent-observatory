@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '~~/shared/types'
+import { resolvePeriod } from '~~/shared/utils/period'
 import { buildPermissions, buildUsage, peakConcurrency, ruleAllows, searchFacts, type FactSet } from '../../server/utils/analysis'
 import { bashPrefixes, FactsBuilder } from '../../server/utils/facts'
 
@@ -94,12 +95,19 @@ describe('searchFacts / buildUsage / buildPermissions', () => {
   })
 
   it('使用量はスケジュール実行と手動に分けて集計する', () => {
-    const u = buildUsage(set, 0, [{ id: 'r1', name: 'repo', path: '/repo', addedAt: '' }])
+    const u = buildUsage(set, resolvePeriod({ days: '0' }, 30), [{ id: 'r1', name: 'repo', path: '/repo', addedAt: '' }])
     expect(u.total.output).toBe(12)
     expect(u.scheduled.output).toBe(6)
     expect(u.interactive.output).toBe(6)
     expect(u.byRepository[0]!.label).toBe('repo')
     expect(u.byScheduledTask.map((b) => b.key)).toEqual(['daily'])
+  })
+
+  it('検索は、範囲指定の日付に入る行だけを返す', () => {
+    const range = (from: string, to: string) => searchFacts(set, 'ログイン', 'prompt', 'all', resolvePeriod({ from, to }, 30))
+    expect(range('2026-12-08', '2026-12-08').total).toBe(2)
+    expect(range('2026-12-01', '2026-12-07').total).toBe(0)
+    expect(range('2026-12-09', '2026-12-31').total).toBe(0)
   })
 
   it('出どころ（Code / Chat）で絞り込める', () => {
@@ -113,13 +121,23 @@ describe('searchFacts / buildUsage / buildPermissions', () => {
 
   it('使用量は、期間より前の日付の応答を数えない（0 = すべて）', () => {
     const now = Date.parse('2026-12-20T00:00:00')
-    expect(buildUsage(set, 3, [], now).total.output).toBe(0)
-    expect(buildUsage(set, 30, [], now).total.output).toBe(12)
-    expect(buildUsage(set, 30, [], now).byDay.map((b) => b.key)).toEqual(['2026-12-08'])
+    const last = (days: number) => buildUsage(set, resolvePeriod({ days: String(days) }, 30, now), [])
+    expect(last(3).total.output).toBe(0)
+    expect(last(30).total.output).toBe(12)
+    expect(last(30).byDay.map((b) => b.key)).toEqual(['2026-12-08'])
+  })
+
+  it('使用量は、範囲指定の開始日〜終了日（両端を含む）の応答だけを数える', () => {
+    const range = (from: string, to: string) => buildUsage(set, resolvePeriod({ from, to }, 30), [])
+    expect(range('2026-12-08', '2026-12-08').total.output).toBe(12)
+    expect(range('2026-12-01', '2026-12-31').byDay.map((b) => b.key)).toEqual(['2026-12-08'])
+    expect(range('2026-12-01', '2026-12-07').total.output).toBe(0)
+    expect(range('2026-12-09', '2026-12-20').total.output).toBe(0)
+    expect(range('2026-12-08', '2026-12-08')).toMatchObject({ from: '2026-12-08', to: '2026-12-08' })
   })
 
   it('許可ルールで通るものは allowed、破壊的なものは risky', () => {
-    const p = buildPermissions(set, 30, { rules: ['Bash(git status:*)'], readable: true })
+    const p = buildPermissions(set, resolvePeriod({}, 30), { rules: ['Bash(git status:*)'], readable: true })
     expect(p.bashPrefixes.find((b) => b.prefix === 'git status')).toMatchObject({ allowed: true, risky: false, count: 2, sessions: 2 })
     expect(p.bashPrefixes.find((b) => b.prefix === 'rm')).toMatchObject({ allowed: false, risky: true })
   })

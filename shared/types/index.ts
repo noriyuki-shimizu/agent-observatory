@@ -292,6 +292,9 @@ export interface UsageBucket {
 
 export interface UsageOverview {
   days: number
+  /** 範囲指定のときの開始日・終了日（YYYY-MM-DD）。直近 N 日のときは、開始日だけ入り終了日は空 */
+  from: string
+  to: string
   sessions: number
   total: TokenUsage
   /** 応答の時刻（ローカル）の日付で集計 */
@@ -325,6 +328,8 @@ export interface DeniedCall {
 
 export interface PermissionReport {
   days: number
+  from: string
+  to: string
   sessions: number
   toolCounts: { name: string; count: number }[]
   bashPrefixes: BashPrefixStat[]

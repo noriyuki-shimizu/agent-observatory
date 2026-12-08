@@ -1,7 +1,7 @@
+import { resolvePeriod } from '~~/shared/utils/period'
+
 export default defineEventHandler(async (event) => {
-  const { days } = getQuery(event)
-  const parsed = Number(days)
-  const d = Number.isFinite(parsed) && parsed >= 0 ? parsed : 30
-  const [set, allow] = await Promise.all([loadFactSet(d, await listRepositories()), readAllowRules()])
-  return buildPermissions(set, d, allow)
+  const period = resolvePeriod(getQuery(event), 30)
+  const [set, allow] = await Promise.all([loadFactSet(period, await listRepositories()), readAllowRules()])
+  return buildPermissions(set, period, allow)
 })
