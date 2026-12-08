@@ -66,8 +66,12 @@ export interface SubagentInfo {
   lastActivityAt: string
 }
 
+/** セッションの出どころ。Code はターミナル・デスクトップの Code タブ、Chat は Cowork（local-agent-mode） */
+export type SessionSource = 'code' | 'chat'
+
 export interface SessionSummary {
   id: string
+  source: SessionSource
   project: string
   cwd: string
   gitBranch: string
@@ -266,12 +270,13 @@ export interface SearchHit {
   ts: string
   /** その操作の直前にあったユーザーの指示（コミット・ファイル・PR の「なぜ」を辿るため） */
   context: string
-  session: Pick<SessionSummary, 'id' | 'title' | 'cwd' | 'gitBranch' | 'scheduledTask' | 'startedAt' | 'repositoryId'>
+  session: Pick<SessionSummary, 'id' | 'source' | 'title' | 'cwd' | 'gitBranch' | 'scheduledTask' | 'startedAt' | 'repositoryId'>
 }
 
 export interface SearchResult {
   query: string
   kind: DocKind | 'all'
+  source: SessionSource | 'all'
   hits: SearchHit[]
   /** 上限で切る前の一致件数 */
   total: number

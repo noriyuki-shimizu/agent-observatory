@@ -8,6 +8,7 @@ import type {
   Repository,
   SearchHit,
   SearchResult,
+  SessionSource,
   SessionSummary,
   TimelineData,
   TokenUsage,
@@ -25,10 +26,10 @@ export interface FactSet {
 }
 
 /** 期間内のセッションと、その事実（使用量・検索・権限の元データ）を用意する */
-export async function loadFactSet(days: number, repositories: Repository[]): Promise<FactSet> {
-  const sessions = await listSessions({ days, repositories })
+export async function loadFactSet(days: number, repositories: Repository[], options: { includeChat?: boolean } = {}): Promise<FactSet> {
+  const sessions = await listSessions({ days, repositories, includeChat: options.includeChat })
   const wanted = new Set(sessions.map((s) => s.id))
-  const files = (await listSessionFiles()).filter((f) => wanted.has(f.id))
+  const files = (await listSessionFiles({ includeChat: options.includeChat })).filter((f) => wanted.has(f.id))
   const facts = await loadAllFacts(files.map((f) => ({ id: f.id, path: f.path, mtimeMs: f.mtimeMs, size: f.size })))
   return { sessions, facts }
 }
@@ -45,7 +46,8 @@ const add = (a: TokenUsage, b: TokenUsage): TokenUsage => ({
 
 const MAX_HITS = 100
 
-export function searchFacts(set: FactSet, query: string, kind: DocKind | 'all'): SearchResult {
+export function searchFacts(set: FactSet, query: string, kind: DocKind | 'all', source: SessionSource | 'all' = 'all'): SearchResult {
+  const byIdAll = new Map(set.sessions.map((s) => [s.id, s]))
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
   const hits: SearchHit[] = []
   let total = 0
@@ -53,7 +55,7 @@ export function searchFacts(set: FactSet, query: string, kind: DocKind | 'all'):
     const byId = new Map(set.sessions.map((s) => [s.id, s]))
     for (const [id, facts] of set.facts) {
       const s = byId.get(id)
-      if (!s) continue
+      if (!s || (source !== 'all' && s.source !== source)) continue
       for (const d of facts.docs) {
         if (kind !== 'all' && d.k !== kind) continue
         const haystack = d.t.toLowerCase()
@@ -66,6 +68,7 @@ export function searchFacts(set: FactSet, query: string, kind: DocKind | 'all'):
           context: d.k === 'prompt' ? '' : d.c,
           session: {
             id: s.id,
+            source: s.source,
             title: s.title,
             cwd: s.cwd,
             gitBranch: s.gitBranch,
@@ -78,7 +81,8 @@ export function searchFacts(set: FactSet, query: string, kind: DocKind | 'all'):
     }
   }
   hits.sort((a, b) => b.ts.localeCompare(a.ts))
-  return { query, kind, hits: hits.slice(0, MAX_HITS), total, sessionsSearched: set.facts.size }
+  const searched = [...set.facts.keys()].filter((id) => source === 'all' || byIdAll.get(id)?.source === source).length
+  return { query, kind, source, hits: hits.slice(0, MAX_HITS), total, sessionsSearched: searched }
 }
 
 // ---- 使用量 ----

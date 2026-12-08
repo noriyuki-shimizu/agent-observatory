@@ -1,9 +1,10 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, sep } from 'node:path'
-import type { Repository, SessionDetail, SessionSummary, SubagentInfo } from '~~/shared/types'
+import type { Repository, SessionDetail, SessionSource, SessionSummary, SubagentInfo } from '~~/shared/types'
 import { readJsonl, readTailLines } from './jsonl'
 import { projectsDir } from './paths'
 import { safeText } from './redact'
+import { accountDirs } from './schedule-store'
 import { buildTranscript } from './transcript'
 
 /** 最終更新からこの時間以内なら「実行中」とみなす */
@@ -14,6 +15,7 @@ const AGENT_FILE_PATTERN = /^agent-[A-Za-z0-9_-]+\.jsonl$/
 
 interface SessionFile {
   id: string
+  source: SessionSource
   path: string
   projectDir: string
   mtimeMs: number
@@ -40,7 +42,62 @@ const headCache = new Map<string, { mtimeMs: number; size: number; value: Head &
 const detailCache = new Map<string, { mtimeMs: number; size: number; value: ReturnType<typeof buildTranscript> }>()
 const DETAIL_CACHE_LIMIT = 4
 
-export async function listSessionFiles(): Promise<SessionFile[]> {
+const CHAT_LISTING_TTL_MS = 15_000
+let chatListing: { at: number; files: SessionFile[] } | null = null
+
+/**
+ * Chat（Cowork）のセッション。1 セッションごとのディレクトリ（`<アカウント>/<8 桁>/.claude/projects/*`）に、
+ * Code と同じ形式の jsonl がある。数千件あるため、一覧は短時間だけ使い回す。
+ */
+async function listChatSessionFiles(): Promise<SessionFile[]> {
+  if (chatListing && Date.now() - chatListing.at < CHAT_LISTING_TTL_MS) return chatListing.files
+  const files: SessionFile[] = []
+  const projectDirs: string[] = []
+  for (const account of await accountDirs('chat')) {
+    let entries: string[]
+    try {
+      entries = await readdir(account)
+    } catch {
+      continue
+    }
+    await mapPool(
+      entries.filter((e) => !e.startsWith('local_') && !e.includes('.')),
+      16,
+      async (e) => {
+        const root = join(account, e, '.claude', 'projects')
+        try {
+          for (const p of await readdir(root)) projectDirs.push(join(root, p))
+        } catch {
+          // セッションのディレクトリでないもの、まだ jsonl が無いものは飛ばす
+        }
+      },
+    )
+  }
+  await mapPool(projectDirs, 16, async (projectDir) => {
+    try {
+      for (const n of (await readdir(projectDir)).filter((n) => n.endsWith('.jsonl'))) {
+        const path = join(projectDir, n)
+        try {
+          const s = await stat(path)
+          files.push({ id: n.slice(0, -'.jsonl'.length), source: 'chat', path, projectDir, mtimeMs: s.mtimeMs, size: s.size })
+        } catch {
+          // 読み取り中に消えたファイルは無視する
+        }
+      }
+    } catch {
+      // 読めないディレクトリは飛ばす
+    }
+  })
+  chatListing = { at: Date.now(), files }
+  return files
+}
+
+export async function listSessionFiles(options: { includeChat?: boolean } = {}): Promise<SessionFile[]> {
+  const [code, chat] = await Promise.all([listCodeSessionFiles(), options.includeChat ? listChatSessionFiles() : []])
+  return [...code, ...chat]
+}
+
+async function listCodeSessionFiles(): Promise<SessionFile[]> {
   const root = projectsDir()
   let dirs: string[]
   try {
@@ -65,7 +122,7 @@ export async function listSessionFiles(): Promise<SessionFile[]> {
             const path = join(projectDir, n)
             try {
               const s = await stat(path)
-              files.push({ id: n.slice(0, -'.jsonl'.length), path, projectDir, mtimeMs: s.mtimeMs, size: s.size })
+              files.push({ id: n.slice(0, -'.jsonl'.length), source: 'code', path, projectDir, mtimeMs: s.mtimeMs, size: s.size })
             } catch {
               // 読み取り中に消えたファイルは無視する
             }
@@ -174,6 +231,7 @@ async function toSummary(file: SessionFile, repositories: Repository[]): Promise
   const firstPrompt = safeText(head.firstPrompt, 300).text
   return {
     id: file.id,
+    source: file.source,
     project: head.cwd || file.projectDir.split(sep).pop() || '',
     cwd: head.cwd,
     gitBranch: head.gitBranch,
@@ -209,17 +267,19 @@ async function mapPool<T, R>(items: T[], size: number, fn: (item: T) => Promise<
   return results
 }
 
-export async function listSessions(options: { days: number; repositories: Repository[] }): Promise<SessionSummary[]> {
+export async function listSessions(options: { days: number; repositories: Repository[]; includeChat?: boolean }): Promise<SessionSummary[]> {
   const cutoff = options.days > 0 ? Date.now() - options.days * 86_400_000 : 0
-  const files = (await listSessionFiles()).filter((f) => f.mtimeMs >= cutoff)
+  const files = (await listSessionFiles({ includeChat: options.includeChat })).filter((f) => f.mtimeMs >= cutoff)
   const summaries = await mapPool(files, 12, (f) => toSummary(f, options.repositories))
   return summaries.sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))
 }
 
 async function findSessionFile(id: string): Promise<SessionFile | null> {
   if (!ID_PATTERN.test(id)) return null
-  const files = await listSessionFiles()
-  return files.find((f) => f.id === id) ?? null
+  // 画面からのリンクは Code・Chat のどちらもあり得る。Code に無いときだけ、数の多い Chat を探す
+  const code = (await listSessionFiles()).find((f) => f.id === id)
+  if (code) return code
+  return (await listSessionFiles({ includeChat: true })).find((f) => f.id === id) ?? null
 }
 
 async function readSubagents(file: SessionFile): Promise<Array<SubagentInfo>> {

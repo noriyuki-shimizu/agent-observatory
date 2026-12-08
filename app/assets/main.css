@@ -62,6 +62,15 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
 input, select, button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; font: inherit; }
 input { min-width: 220px; }
+/* 標準の矢印は右端に詰まって見えるため、自前の矢印と十分な右余白にする */
+select {
+  appearance: none;
+  padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a93a8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 10px 6px;
+}
 button { cursor: pointer; }
 button:hover { border-color: var(--accent); }
 button.primary { background: #2a4a7d; border-color: #3b64a3; }

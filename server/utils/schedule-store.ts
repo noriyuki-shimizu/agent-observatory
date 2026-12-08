@@ -28,7 +28,7 @@ const iso = (v: unknown): string | null => {
 }
 
 /** `<root>/<組織>/<アカウント>` のディレクトリを全部挙げる（アカウントが複数あっても読めるように） */
-async function accountDirs(source: ScheduleSource): Promise<string[]> {
+export async function accountDirs(source: ScheduleSource): Promise<string[]> {
   const root = join(claudeAppDir(), STORE_DIR[source])
   const result: string[] = []
   try {

@@ -4,7 +4,7 @@ import { attachRuns } from '../../server/utils/scheduled'
 import { lastEventTimestamp, lastTitle, parseScheduledTask } from '../../server/utils/sessions'
 
 const run = (id: string, scheduledTask: string | null, startedAt: string): SessionSummary => ({
-  id, project: '', cwd: '', gitBranch: '', title: id, firstPrompt: '', startedAt, lastActivityAt: startedAt, endedAt: startedAt, sizeBytes: 0,
+  id, source: 'code', project: '', cwd: '', gitBranch: '', title: id, firstPrompt: '', startedAt, lastActivityAt: startedAt, endedAt: startedAt, sizeBytes: 0,
   status: 'idle', entrypoint: '', repositoryId: null, isWorktree: false, subagentCount: 0, scheduledTask,
 })
 

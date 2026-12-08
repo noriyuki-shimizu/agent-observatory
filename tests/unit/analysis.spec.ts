@@ -74,7 +74,7 @@ describe('FactsBuilder', () => {
 })
 
 const session = (id: string, over: Partial<SessionSummary> = {}): SessionSummary => ({
-  id, project: '', cwd: '/repo', gitBranch: 'main', title: id, firstPrompt: '', startedAt: '2026-12-08T01:00:00.000Z', lastActivityAt: '', endedAt: '2026-12-08T02:00:00.000Z',
+  id, source: 'code', project: '', cwd: '/repo', gitBranch: 'main', title: id, firstPrompt: '', startedAt: '2026-12-08T01:00:00.000Z', lastActivityAt: '', endedAt: '2026-12-08T02:00:00.000Z',
   sizeBytes: 0, status: 'idle', entrypoint: '', repositoryId: 'r1', isWorktree: false, subagentCount: 0, scheduledTask: null, ...over,
 })
 
@@ -100,6 +100,15 @@ describe('searchFacts / buildUsage / buildPermissions', () => {
     expect(u.interactive.output).toBe(6)
     expect(u.byRepository[0]!.label).toBe('repo')
     expect(u.byScheduledTask.map((b) => b.key)).toEqual(['daily'])
+  })
+
+  it('出どころ（Code / Chat）で絞り込める', () => {
+    const mixed: FactSet = { sessions: [session('s1'), session('s2', { source: 'chat' })], facts: set.facts }
+    expect(searchFacts(mixed, 'ログイン', 'prompt').total).toBe(2)
+    const chat = searchFacts(mixed, 'ログイン', 'prompt', 'chat')
+    expect(chat.total).toBe(1)
+    expect(chat.hits[0]!.session.source).toBe('chat')
+    expect(chat.sessionsSearched).toBe(1)
   })
 
   it('使用量は、期間より前の日付の応答を数えない（0 = すべて）', () => {
