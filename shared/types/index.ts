@@ -144,18 +144,53 @@ export interface RepositoryDetail {
   sessions: SessionSummary[]
 }
 
+/** スケジュールの置き場。Code タブのものと、Chat（Cowork）のもので別々に登録されている */
+export type ScheduleSource = 'code' | 'chat'
+
+/** アプリが持つスケジュールの登録状態（scheduled-tasks.json）。タスク定義（SKILL.md）には無い情報 */
+export interface ScheduleInfo {
+  /** 定期実行の cron 式。1 回だけのタスクは null */
+  cron: string | null
+  /** 1 回だけのタスクの実行予定時刻 */
+  fireAt: string | null
+  enabled: boolean
+  /** cron から求めた次回の実行時刻（実際は数分ずれる）。無効・1 回実行済みなどで無ければ null */
+  nextRunAt: string | null
+  lastRunAt: string | null
+  model: string | null
+  /** クラウドのルーティンへ移行した記録がある。ローカルの実行は有効/無効に従い、移行後も動いている例がある */
+  movedToCloud: boolean
+}
+
+/** Chat 側のスケジュール実行 1 回分。トランスクリプトは Code のものと置き場が違うため、概要だけを持つ */
+export interface ChatRun {
+  id: string
+  startedAt: string
+  endedAt: string
+  title: string
+  model: string
+  status: 'running' | 'idle'
+}
+
 export interface ScheduledTask {
+  source: ScheduleSource
   id: string
   name: string
+  /** 画面に出す名前。アプリの登録名があればそれ、なければ name */
+  displayName: string
   description: string
   /** プロンプト本文。共有でコピーするため切り詰めない（シークレットらしき文字列は伏せてある） */
   body: string
   /** 本文か説明の一部を伏せたか。共有前に内容を見直すための印 */
   redacted: boolean
   updatedAt: string
-  /** 直近の実行（新しい順）。実行の判定はセッションの記録から行う */
+  /** 登録状態。アプリに登録が無い（削除済みなど）ときは null */
+  schedule: ScheduleInfo | null
+  /** 直近の実行（新しい順）。Code のタスクだけ。実行の判定はセッションの記録から行う */
   runs: SessionSummary[]
-  /** 集計期間内の実行回数（runs は表示用に件数を絞っている） */
+  /** 直近の実行（新しい順）。Chat のタスクだけ */
+  chatRuns: ChatRun[]
+  /** 集計期間内の実行回数（runs・chatRuns は表示用に件数を絞っている） */
   runCount: number
 }
 

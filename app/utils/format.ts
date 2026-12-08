@@ -52,3 +52,16 @@ export function toolLabel(name: string): string {
   const server = m[1]!.length > 14 ? `${m[1]!.slice(0, 8)}…` : m[1]
   return `${server} › ${m[2]}`
 }
+
+/** 未来の時刻までの目安（「3時間後」など）。過去なら「-」 */
+export function untilTime(iso: string, now = Date.now()): string {
+  if (!iso) return '-'
+  const diff = Date.parse(iso) - now
+  if (diff <= 0) return '-'
+  const min = Math.floor(diff / 60000)
+  if (min < 1) return '1分以内'
+  if (min < 60) return `${min}分後`
+  const hour = Math.floor(min / 60)
+  if (hour < 24) return `${hour}時間後`
+  return `${Math.floor(hour / 24)}日後`
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ScheduledTask, SessionSummary } from '~~/shared/types'
+import type { ChatRun, SessionSummary } from '~~/shared/types'
 import { attachRuns } from '../../server/utils/scheduled'
 import { lastEventTimestamp, lastTitle, parseScheduledTask } from '../../server/utils/sessions'
 
@@ -8,8 +8,10 @@ const run = (id: string, scheduledTask: string | null, startedAt: string): Sessi
   status: 'idle', entrypoint: '', repositoryId: null, isWorktree: false, subagentCount: 0, scheduledTask,
 })
 
-const task = (id: string, name = id): Omit<ScheduledTask, 'runs' | 'runCount'> => ({
-  id, name, description: '', body: '', redacted: false, updatedAt: '',
+type Definition = Parameters<typeof attachRuns>[0][number]
+
+const task = (id: string, name = id, source: Definition['source'] = 'code'): Definition => ({
+  source, id, name, displayName: name, description: '', body: '', redacted: false, updatedAt: '', schedule: null,
 })
 
 describe('parseScheduledTask', () => {
@@ -51,6 +53,31 @@ describe('attachRuns', () => {
     const { unmatchedRuns, tasks } = attachRuns([task('a')], [run('x', 'deleted-task', '2026-01-01T00:00:00Z')])
     expect(unmatchedRuns.map((r) => r.id)).toEqual(['x'])
     expect(tasks[0]!.runCount).toBe(0)
+  })
+})
+
+describe('attachRuns（Chat のタスク）', () => {
+  const chatRun = (id: string, startedAt: string): ChatRun => ({ id, startedAt, endedAt: startedAt, title: id, model: 'm', status: 'idle' })
+
+  it('Chat のタスクには chatRuns を付け、Code 側の runs は空にする', () => {
+    const chat = new Map([['c', [chatRun('2', '2026-01-02T00:00:00Z'), chatRun('1', '2026-01-01T00:00:00Z')]]])
+    const { tasks } = attachRuns([task('c', 'c', 'chat'), task('a')], [], chat)
+    expect(tasks[0]!.chatRuns.map((r) => r.id)).toEqual(['2', '1'])
+    expect(tasks[0]!.runs).toEqual([])
+    expect(tasks[0]!.runCount).toBe(2)
+    expect(tasks[1]!.chatRuns).toEqual([])
+  })
+
+  it('Chat の表示は 10 件に絞るが、回数は全件', () => {
+    const many = Array.from({ length: 12 }, (_, i) => chatRun(`r${i}`, `2026-01-${String(i + 1).padStart(2, '0')}T00:00:00Z`))
+    const [t] = attachRuns([task('c', 'c', 'chat')], [], new Map([['c', many]])).tasks
+    expect(t!.chatRuns).toHaveLength(10)
+    expect(t!.runCount).toBe(12)
+  })
+
+  it('Chat のタスク名で Code 側の実行を未突き合わせ扱いにしない', () => {
+    const { unmatchedRuns } = attachRuns([task('c', 'c', 'chat')], [run('x', 'c', '2026-01-01T00:00:00Z')])
+    expect(unmatchedRuns).toEqual([])
   })
 })
 

@@ -4,6 +4,25 @@ import type { ScheduledOverview } from '~~/shared/types'
 const { data, refresh } = await useFetch<ScheduledOverview>('/api/scheduled')
 usePolling(refresh, 10000)
 
+const groups = computed(() => {
+  const tasks = data.value?.tasks ?? []
+  const days = data.value?.runsWindowDays ?? 0
+  return [
+    {
+      source: 'code',
+      title: 'Code のスケジュール',
+      note: `定義は ~/.claude/scheduled-tasks、cron・有効/無効はアプリの登録ファイルから。実行履歴はセッションの記録（直近 ${days} 日）から集めています。`,
+      tasks: tasks.filter((t) => t.source === 'code'),
+    },
+    {
+      source: 'chat',
+      title: 'Chat（Cowork）のスケジュール',
+      note: `登録と定義（~/Claude/Scheduled）はアプリの登録ファイルから、実行履歴は Chat のセッションの記録（直近 ${days} 日）から集めています。`,
+      tasks: tasks.filter((t) => t.source === 'chat'),
+    },
+  ]
+})
+
 const jobChip = (state: string) => (state === 'blocked' ? 'chip--warn' : state === 'done' || state === 'completed' ? 'chip--ok' : state === 'failed' ? 'chip--err' : '')
 </script>
 
@@ -11,33 +30,14 @@ const jobChip = (state: string) => (state === 'blocked' ? 'chip--warn' : state =
   <div v-if="data">
     <header class="page-head">
       <h1>スケジュール・バックグラウンドジョブ</h1>
-      <p class="sub">定期実行のタスク定義（~/.claude/scheduled-tasks）と、バックグラウンドジョブの状態（~/.claude/jobs）</p>
+      <p class="sub">Code と Chat の定期実行タスク（cron・有効/無効・次回の予定・実行履歴）と、バックグラウンドジョブの状態（~/.claude/jobs）。クラウドのルーティンはローカルに実体がないため出ません。</p>
     </header>
 
-    <section class="card">
-      <h2>スケジュールタスク（{{ data.tasks.length }}）</h2>
-      <p class="sub">
-        実行の履歴は、セッションの記録（直近 {{ data.runsWindowDays }} 日）から集めています。cron 式や次回の実行予定はファイルに無いため出せず、「予定どおり動かなかった」ことは分かりません。
-      </p>
-      <p v-if="data.tasks.length === 0" class="empty">タスクはありません</p>
-      <details v-for="t in data.tasks" :key="t.id" class="card" style="margin-top: 10px">
-        <summary>
-          <span class="cell-title">{{ t.name }}</span>
-          <span class="sub"> · 定義の更新 {{ relativeTime(t.updatedAt) }}</span>
-          <span class="chip" :class="t.runCount ? 'chip--accent' : ''">実行 {{ t.runCount }} 回</span>
-          <span v-if="t.runs[0]" class="sub">最終 {{ relativeTime(t.runs[0].startedAt || t.runs[0].lastActivityAt) }}</span>
-          <div class="cell-sub">{{ t.description }}</div>
-        </summary>
-        <h2 style="margin-top: 12px">実行履歴（新しい順・最大 10 件）</h2>
-        <p v-if="t.runs.length === 0" class="sub">直近 {{ data.runsWindowDays }} 日の実行は見つかりません</p>
-        <ScheduledRuns v-else :runs="t.runs" />
-        <div class="actions">
-          <CopyButton :text="t.body" label="プロンプトをコピー" />
-          <CopyButton :text="buildShareText(t)" label="共有用にコピー" />
-          <span v-if="t.redacted" class="chip chip--warn">シークレットらしき文字列を伏せています。共有前に内容を確認してください</span>
-        </div>
-        <pre class="body-pre" style="margin-top: 8px; max-height: 420px">{{ t.body }}</pre>
-      </details>
+    <section v-for="g in groups" :key="g.source" class="card">
+      <h2>{{ g.title }}（{{ g.tasks.length }}）</h2>
+      <p class="sub">{{ g.note }}</p>
+      <p v-if="g.tasks.length === 0" class="empty">タスクはありません</p>
+      <ScheduledTaskCard v-for="t in g.tasks" :key="`${t.source}:${t.id}`" :task="t" :window-days="data.runsWindowDays" />
     </section>
 
     <section v-if="data.unmatchedRuns.length" class="card">
