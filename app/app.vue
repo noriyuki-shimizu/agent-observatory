@@ -9,6 +9,7 @@ onBeforeUnmount(() => clearInterval(timer))
 </script>
 
 <template>
+  <NuxtLoadingIndicator color="#6aa9ff" :height="3" />
   <NuxtLayout>
     <NuxtPage />
   </NuxtLayout>

@@ -1,3 +1,8 @@
+<script setup lang="ts">
+// ページ遷移中（遷移先のデータ取得を待っている間）は、画面が止まって見えないよう状態を示す
+const { isLoading } = useLoadingIndicator()
+</script>
+
 <template>
   <div class="shell">
     <nav class="nav" aria-label="メインメニュー">
@@ -11,8 +16,9 @@
       <NuxtLink class="nav__link" to="/usage">使用量</NuxtLink>
       <NuxtLink class="nav__link" to="/permissions">権限の分析</NuxtLink>
     </nav>
-    <main class="main">
-      <slot />
+    <main class="main" :class="{ 'is-loading': isLoading }" :aria-busy="isLoading">
+      <PageSkeleton v-if="isLoading" />
+      <div v-show="!isLoading"><slot /></div>
     </main>
   </div>
 </template>
