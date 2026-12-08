@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Agent Observatory">
+  <!-- 背景は画面の背景色に合わせる（XML のコメントは連続ハイフンを含められない） -->
+  <rect width="32" height="32" rx="7" fill="#0f1218"/>
+  <!-- 観測するレンズ: リングと瞳。画面のアクセント色 -->
+  <circle cx="15" cy="17" r="9" fill="none" stroke="#6aa9ff" stroke-width="3"/>
+  <circle cx="15" cy="17" r="3.5" fill="#6aa9ff"/>
+  <!-- 実行中のエージェントを示す緑の点。縁取りでリングと分ける -->
+  <circle cx="25" cy="7" r="4" fill="#4cc38a" stroke="#0f1218" stroke-width="1.5"/>
+</svg>

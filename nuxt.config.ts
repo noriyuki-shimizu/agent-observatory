@@ -6,6 +6,8 @@ export default defineNuxtConfig({
     head: {
       title: 'Agent Observatory',
       htmlAttrs: { lang: 'ja' },
+      link: [{ rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+      meta: [{ name: 'theme-color', content: '#0f1218' }],
     },
   },
   typescript: { strict: true },
