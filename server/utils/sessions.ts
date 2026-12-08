@@ -1,0 +1,261 @@
+import { readdir, readFile, stat } from 'node:fs/promises'
+import { join, sep } from 'node:path'
+import type { Repository, SessionDetail, SessionSummary, SubagentInfo } from '../../shared/types'
+import { readJsonl, readTailLines } from './jsonl'
+import { projectsDir } from './paths'
+import { safeText } from './redact'
+import { buildTranscript } from './transcript'
+
+/** 最終更新からこの時間以内なら「実行中」とみなす */
+const RUNNING_WINDOW_MS = 90_000
+const HEAD_MAX_LINES = 200
+const ID_PATTERN = /^[A-Za-z0-9_-]+$/
+const AGENT_FILE_PATTERN = /^agent-[A-Za-z0-9_-]+\.jsonl$/
+
+interface SessionFile {
+  id: string
+  path: string
+  projectDir: string
+  mtimeMs: number
+  size: number
+}
+
+interface Head {
+  cwd: string
+  gitBranch: string
+  entrypoint: string
+  firstPrompt: string
+  startedAt: string
+}
+
+const headCache = new Map<string, { mtimeMs: number; size: number; value: Head & { title: string } }>()
+const detailCache = new Map<string, { mtimeMs: number; size: number; value: ReturnType<typeof buildTranscript> }>()
+const DETAIL_CACHE_LIMIT = 4
+
+export async function listSessionFiles(): Promise<SessionFile[]> {
+  const root = projectsDir()
+  let dirs: string[]
+  try {
+    dirs = await readdir(root)
+  } catch {
+    return []
+  }
+  const files: SessionFile[] = []
+  await Promise.all(
+    dirs.map(async (dir) => {
+      const projectDir = join(root, dir)
+      let names: string[]
+      try {
+        names = await readdir(projectDir)
+      } catch {
+        return
+      }
+      await Promise.all(
+        names
+          .filter((n) => n.endsWith('.jsonl'))
+          .map(async (n) => {
+            const path = join(projectDir, n)
+            try {
+              const s = await stat(path)
+              files.push({ id: n.slice(0, -'.jsonl'.length), path, projectDir, mtimeMs: s.mtimeMs, size: s.size })
+            } catch {
+              // 読み取り中に消えたファイルは無視する
+            }
+          }),
+      )
+    }),
+  )
+  return files
+}
+
+async function readHead(path: string): Promise<Head> {
+  const head: Head = { cwd: '', gitBranch: '', entrypoint: '', firstPrompt: '', startedAt: '' }
+  let lines = 0
+  for await (const e of readJsonl(path, (l) => l.includes('"cwd"') || l.includes('"type":"user"'))) {
+    if (++lines > HEAD_MAX_LINES) break
+    if (!head.startedAt && e.timestamp) head.startedAt = e.timestamp
+    if (!head.cwd && e.cwd) {
+      head.cwd = e.cwd
+      head.gitBranch = e.gitBranch ?? ''
+      head.entrypoint = e.entrypoint ?? ''
+    }
+    if (!head.firstPrompt && e.type === 'user') {
+      const c = e.message?.content
+      const text = typeof c === 'string' ? c : Array.isArray(c) ? c.find((b: any) => b?.type === 'text')?.text : ''
+      if (text && !text.trimStart().startsWith('<')) head.firstPrompt = text
+    }
+    if (head.cwd && head.firstPrompt) break
+  }
+  return head
+}
+
+async function readTitle(path: string): Promise<string> {
+  const lines = await readTailLines(path)
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!
+    if (!line.includes('"type":"custom-title"') && !line.includes('"type":"agent-name"')) continue
+    try {
+      const e = JSON.parse(line)
+      const title = e.customTitle ?? e.agentName
+      if (title) return title
+    } catch {
+      // 壊れた行は読み飛ばす
+    }
+  }
+  return ''
+}
+
+async function loadHead(file: SessionFile): Promise<Head & { title: string }> {
+  const cached = headCache.get(file.path)
+  if (cached && cached.mtimeMs === file.mtimeMs && cached.size === file.size) return cached.value
+  const [head, title] = await Promise.all([readHead(file.path), readTitle(file.path)])
+  const value = { ...head, title }
+  headCache.set(file.path, { mtimeMs: file.mtimeMs, size: file.size, value })
+  return value
+}
+
+/** 作業ディレクトリを含む登録リポジトリを返す。入れ子のときは最も深い（長い）パスを採る */
+export function matchRepository(cwd: string, repositories: Repository[]): Repository | null {
+  if (!cwd) return null
+  let best: Repository | null = null
+  for (const repo of repositories) {
+    if (cwd === repo.path || cwd.startsWith(repo.path + sep)) {
+      if (!best || repo.path.length > best.path.length) best = repo
+    }
+  }
+  return best
+}
+
+async function countSubagents(file: SessionFile): Promise<number> {
+  try {
+    const names = await readdir(join(file.projectDir, file.id, 'subagents'))
+    return names.filter((n) => AGENT_FILE_PATTERN.test(n)).length
+  } catch {
+    return 0
+  }
+}
+
+async function toSummary(file: SessionFile, repositories: Repository[]): Promise<SessionSummary> {
+  const head = await loadHead(file)
+  const repo = matchRepository(head.cwd, repositories)
+  const firstPrompt = safeText(head.firstPrompt, 300).text
+  return {
+    id: file.id,
+    project: head.cwd || file.projectDir.split(sep).pop() || '',
+    cwd: head.cwd,
+    gitBranch: head.gitBranch,
+    title: safeText(head.title || firstPrompt.split('\n')[0] || file.id, 120).text,
+    firstPrompt,
+    startedAt: head.startedAt,
+    lastActivityAt: new Date(file.mtimeMs).toISOString(),
+    sizeBytes: file.size,
+    status: Date.now() - file.mtimeMs < RUNNING_WINDOW_MS ? 'running' : 'idle',
+    entrypoint: head.entrypoint,
+    repositoryId: repo?.id ?? null,
+    isWorktree: head.cwd.includes(`${sep}.claude${sep}worktrees${sep}`),
+    subagentCount: await countSubagents(file),
+  }
+}
+
+/** 同時に開くファイル数を抑えながら変換する（数百件の jsonl を一度に開かないため） */
+async function mapPool<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++
+      results[i] = await fn(items[i]!)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, worker))
+  return results
+}
+
+export async function listSessions(options: { days: number; repositories: Repository[] }): Promise<SessionSummary[]> {
+  const cutoff = options.days > 0 ? Date.now() - options.days * 86_400_000 : 0
+  const files = (await listSessionFiles()).filter((f) => f.mtimeMs >= cutoff)
+  const summaries = await mapPool(files, 12, (f) => toSummary(f, options.repositories))
+  return summaries.sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))
+}
+
+async function findSessionFile(id: string): Promise<SessionFile | null> {
+  if (!ID_PATTERN.test(id)) return null
+  const files = await listSessionFiles()
+  return files.find((f) => f.id === id) ?? null
+}
+
+async function readSubagents(file: SessionFile): Promise<Array<SubagentInfo>> {
+  const dir = join(file.projectDir, file.id, 'subagents')
+  let names: string[]
+  try {
+    names = await readdir(dir)
+  } catch {
+    return []
+  }
+  const agents: SubagentInfo[] = []
+  for (const name of names.filter((n) => AGENT_FILE_PATTERN.test(n))) {
+    try {
+      const [s, metaRaw] = await Promise.all([
+        stat(join(dir, name)),
+        readFile(join(dir, name.replace(/\.jsonl$/, '.meta.json')), 'utf8').catch(() => '{}'),
+      ])
+      const meta = JSON.parse(metaRaw)
+      agents.push({
+        file: name,
+        agentType: meta.agentType ?? 'unknown',
+        description: safeText(meta.description ?? '', 200).text,
+        toolUseId: meta.toolUseId ?? '',
+        finished: Boolean(meta.finished),
+        lastActivityAt: new Date(s.mtimeMs).toISOString(),
+      })
+    } catch {
+      // 読めないサブエージェントは一覧から外す
+    }
+  }
+  return agents.sort((a, b) => a.lastActivityAt.localeCompare(b.lastActivityAt))
+}
+
+async function loadTranscript(path: string, mtimeMs: number, size: number, agentFiles: Map<string, string>) {
+  const cached = detailCache.get(path)
+  if (cached && cached.mtimeMs === mtimeMs && cached.size === size) return cached.value
+  const entries: any[] = []
+  for await (const e of readJsonl(path)) entries.push(e)
+  const value = buildTranscript(entries, { agentFiles })
+  detailCache.set(path, { mtimeMs, size, value })
+  while (detailCache.size > DETAIL_CACHE_LIMIT) detailCache.delete(detailCache.keys().next().value!)
+  return value
+}
+
+export async function getSessionDetail(
+  id: string,
+  options: { agentFile?: string; limit: number; repositories: Repository[] },
+): Promise<SessionDetail | null> {
+  const file = await findSessionFile(id)
+  if (!file) return null
+  if (options.agentFile && !AGENT_FILE_PATTERN.test(options.agentFile)) return null
+
+  const [summary, subagents] = await Promise.all([toSummary(file, options.repositories), readSubagents(file)])
+  const agentFiles = new Map(subagents.filter((a) => a.toolUseId).map((a) => [a.toolUseId, a.file]))
+
+  const target = options.agentFile
+    ? join(file.projectDir, file.id, 'subagents', options.agentFile)
+    : file.path
+  let s
+  try {
+    s = await stat(target)
+  } catch {
+    return null
+  }
+  const transcript = await loadTranscript(target, s.mtimeMs, s.size, agentFiles)
+  const turns = transcript.turns.slice(-options.limit)
+
+  return {
+    summary,
+    stats: transcript.stats,
+    plan: transcript.plan,
+    turns,
+    totalTurns: transcript.turns.length,
+    subagents,
+    agentFile: options.agentFile ?? null,
+  }
+}

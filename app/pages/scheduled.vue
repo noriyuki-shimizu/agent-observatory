@@ -1,0 +1,50 @@
+<script setup lang="ts">
+import type { BackgroundJob, ScheduledTask } from '~~/shared/types'
+
+const { data, refresh } = await useFetch<{ tasks: ScheduledTask[]; jobs: BackgroundJob[] }>('/api/scheduled')
+usePolling(refresh, 10000)
+
+const jobChip = (state: string) => (state === 'blocked' ? 'chip--warn' : state === 'done' || state === 'completed' ? 'chip--ok' : state === 'failed' ? 'chip--err' : '')
+</script>
+
+<template>
+  <div v-if="data">
+    <header class="page-head">
+      <h1>スケジュール・バックグラウンドジョブ</h1>
+      <p class="sub">定期実行のタスク定義（~/.claude/scheduled-tasks）と、バックグラウンドジョブの状態（~/.claude/jobs）</p>
+    </header>
+
+    <section class="card">
+      <h2>スケジュールタスク（{{ data.tasks.length }}）</h2>
+      <p class="sub">cron 式や次回実行時刻はファイルに保存されていないため、ここには出ません。実行された結果は「セッション」に並びます。</p>
+      <p v-if="data.tasks.length === 0" class="empty">タスクはありません</p>
+      <details v-for="t in data.tasks" :key="t.id" class="card" style="margin-top: 10px">
+        <summary>
+          <span class="cell-title">{{ t.name }}</span>
+          <span class="sub"> · 定義の更新 {{ relativeTime(t.updatedAt) }}</span>
+          <div class="cell-sub">{{ t.description }}</div>
+        </summary>
+        <pre class="body-pre" style="margin-top: 8px">{{ t.body }}</pre>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>バックグラウンドジョブ（{{ data.jobs.length }}）</h2>
+      <p v-if="data.jobs.length === 0" class="empty">ジョブはありません</p>
+      <table v-else class="table">
+        <thead><tr><th>状態</th><th>内容</th><th>更新</th></tr></thead>
+        <tbody>
+          <tr v-for="j in data.jobs" :key="j.id">
+            <td><span class="chip" :class="jobChip(j.state)">{{ j.state }}</span></td>
+            <td>
+              <div class="cell-title">{{ j.detail || j.id }}</div>
+              <div v-if="j.needs" class="cell-sub">待っていること: {{ j.needs }}</div>
+              <div v-if="j.result" class="cell-sub">結果: {{ j.result }}</div>
+            </td>
+            <td>{{ relativeTime(j.updatedAt) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+</template>

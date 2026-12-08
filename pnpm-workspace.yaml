@@ -1,0 +1,6 @@
+# ビルドスクリプト（postinstall など）の実行可否を明示する。pnpm 12 は未判断のものがあると install を失敗させる。
+allowBuilds:
+  # 理由: esbuild の postinstall は、プラットフォーム別の optional 依存を直接参照する最適化にすぎず、
+  #       無くても動く。依存のスクリプトは必要が確認できるまで実行しない。
+  # 解除条件: esbuild が postinstall 無しでは起動しなくなったら true にする。
+  esbuild: false

@@ -1,0 +1,180 @@
+export interface TokenUsage {
+  input: number
+  output: number
+  cacheRead: number
+  cacheCreate: number
+  thinking: number
+}
+
+export interface ToolResult {
+  text: string
+  truncated: boolean
+  isError: boolean
+}
+
+export interface ToolCall {
+  id: string
+  name: string
+  /** 一覧用の 1 行要約（コマンド・ファイルパス・検索語など） */
+  summary: string
+  input: string
+  inputTruncated: boolean
+  result?: ToolResult
+  /** 結果が返るまでの時間 */
+  durationMs?: number
+  /** サブエージェントを起動した呼び出しの場合、そのログのファイル名 */
+  agentFile?: string
+}
+
+export type StepKind = 'thinking' | 'text' | 'tool' | 'system'
+
+export interface Step {
+  id: string
+  ts: string
+  kind: StepKind
+  text?: string
+  textTruncated?: boolean
+  tool?: ToolCall
+}
+
+export interface Turn {
+  id: string
+  ts: string
+  endTs: string
+  prompt: string
+  promptTruncated: boolean
+  /** system-reminder やコマンド出力など、ユーザー本人の入力ではないもの */
+  isSystem: boolean
+  steps: Step[]
+  usage: TokenUsage
+  toolCounts: Record<string, number>
+}
+
+export interface PlanItem {
+  content: string
+  status: string
+}
+
+export interface SubagentInfo {
+  file: string
+  agentType: string
+  description: string
+  toolUseId: string
+  finished: boolean
+  lastActivityAt: string
+}
+
+export interface SessionSummary {
+  id: string
+  project: string
+  cwd: string
+  gitBranch: string
+  title: string
+  firstPrompt: string
+  startedAt: string
+  lastActivityAt: string
+  sizeBytes: number
+  status: 'running' | 'idle'
+  entrypoint: string
+  /** 登録済みリポジトリのうち、この作業ディレクトリを含むもの */
+  repositoryId: string | null
+  /** git worktree（.claude/worktrees 配下）で動いたセッションか */
+  isWorktree: boolean
+  subagentCount: number
+}
+
+export interface SessionStats {
+  turns: number
+  toolCalls: number
+  toolCounts: Record<string, number>
+  usage: TokenUsage
+  models: string[]
+  editedFiles: string[]
+  durationMs: number
+}
+
+export interface SessionDetail {
+  summary: SessionSummary
+  stats: SessionStats
+  plan: PlanItem[] | null
+  turns: Turn[]
+  totalTurns: number
+  subagents: SubagentInfo[]
+  /** サブエージェントのログを表示しているときのファイル名 */
+  agentFile: string | null
+}
+
+export interface Repository {
+  id: string
+  name: string
+  path: string
+  addedAt: string
+}
+
+export interface WorktreeInfo {
+  path: string
+  branch: string
+  head: string
+}
+
+export interface CommitInfo {
+  hash: string
+  author: string
+  relative: string
+  subject: string
+}
+
+export interface GitInfo {
+  available: boolean
+  error?: string
+  root?: string
+  branch?: string
+  dirtyCount?: number
+  worktrees: WorktreeInfo[]
+  commits: CommitInfo[]
+}
+
+export interface RepositoryDetail {
+  repository: Repository
+  git: GitInfo
+  sessions: SessionSummary[]
+}
+
+export interface ScheduledTask {
+  id: string
+  name: string
+  description: string
+  body: string
+  updatedAt: string
+}
+
+export interface BackgroundJob {
+  id: string
+  state: string
+  detail: string
+  needs: string | null
+  result: string | null
+  tokens: number
+  updatedAt: string
+  template: string
+}
+
+export interface DailyCount {
+  date: string
+  count: number
+}
+
+export interface Overview {
+  generatedAt: string
+  totals: {
+    sessions: number
+    running: number
+    today: number
+    scheduledTasks: number
+    repositories: number
+  }
+  running: SessionSummary[]
+  recent: SessionSummary[]
+  daily: DailyCount[]
+  repositories: Array<{ repository: Repository; sessions: number; running: number; lastActivityAt: string | null }>
+}
