@@ -1,4 +1,4 @@
-import type { DailyCount, Overview, Repository, SessionSummary } from '../../shared/types'
+import type { DailyCount, Overview, Repository, SessionSummary } from '~~/shared/types'
 import { listRepositories } from './repositories'
 import { listScheduledTasks } from './scheduled'
 import { listSessions } from './sessions'

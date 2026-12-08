@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Repository, SessionSummary } from '../../shared/types'
+import type { Repository, SessionSummary } from '~~/shared/types'
 import { countByDay, summarizeRepositories } from '../../server/utils/overview'
 import { parseCommits, parseWorktrees } from '../../server/utils/repositories'
 import { redact, safeText } from '../../server/utils/redact'

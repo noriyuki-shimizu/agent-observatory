@@ -1,6 +1,6 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { BackgroundJob, ScheduledTask } from '../../shared/types'
+import type { BackgroundJob, ScheduledTask } from '~~/shared/types'
 import { jobsDir, scheduledTasksDir } from './paths'
 import { safeText } from './redact'
 

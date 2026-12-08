@@ -1,6 +1,6 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, sep } from 'node:path'
-import type { Repository, SessionDetail, SessionSummary, SubagentInfo } from '../../shared/types'
+import type { Repository, SessionDetail, SessionSummary, SubagentInfo } from '~~/shared/types'
 import { readJsonl, readTailLines } from './jsonl'
 import { projectsDir } from './paths'
 import { safeText } from './redact'

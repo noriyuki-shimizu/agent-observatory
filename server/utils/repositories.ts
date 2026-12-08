@@ -4,7 +4,7 @@ import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, join, basename, resolve } from 'node:path'
 import { promisify } from 'node:util'
-import type { CommitInfo, GitInfo, Repository, WorktreeInfo } from '../../shared/types'
+import type { CommitInfo, GitInfo, Repository, WorktreeInfo } from '~~/shared/types'
 import { dataDir } from './paths'
 
 const run = promisify(execFile)

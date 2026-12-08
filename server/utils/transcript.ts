@@ -1,4 +1,4 @@
-import type { PlanItem, SessionStats, TokenUsage, ToolCall, Turn } from '../../shared/types'
+import type { PlanItem, SessionStats, TokenUsage, ToolCall, Turn } from '~~/shared/types'
 import { safeText } from './redact'
 
 const PROMPT_MAX = 6000

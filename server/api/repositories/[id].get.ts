@@ -1,4 +1,4 @@
-import type { RepositoryDetail } from '../../../shared/types'
+import type { RepositoryDetail } from '~~/shared/types'
 
 export default defineEventHandler(async (event): Promise<RepositoryDetail> => {
   const id = getRouterParam(event, 'id')
