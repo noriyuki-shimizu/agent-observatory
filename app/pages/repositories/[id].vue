@@ -74,7 +74,7 @@ async function remove() {
         <section v-if="data.git.commits.length" class="card">
           <h2>最近のコミット</h2>
           <div v-for="c in data.git.commits" :key="c.hash" style="margin-bottom: 6px">
-            <code>{{ c.hash }}</code> {{ c.subject }}
+            <NuxtLink :to="{ path: '/search', query: { q: c.hash, kind: 'commit', days: 0 } }" title="このコミットを作ったセッションを探す"><code>{{ c.hash }}</code></NuxtLink> {{ c.subject }}
             <div class="cell-sub">{{ c.author }} · {{ c.relative }}</div>
           </div>
         </section>

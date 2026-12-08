@@ -61,6 +61,8 @@ export interface SubagentInfo {
   description: string
   toolUseId: string
   finished: boolean
+  /** ログの最初のイベントの時刻（タイムラインの開始位置）。読めなければ空 */
+  startedAt: string
   lastActivityAt: string
 }
 
@@ -157,6 +159,8 @@ export interface ScheduleInfo {
   /** cron から求めた次回の実行時刻（実際は数分ずれる）。無効・1 回実行済みなどで無ければ null */
   nextRunAt: string | null
   lastRunAt: string | null
+  /** アプリに登録された時刻。これより前の予定は「未実行」に数えない */
+  createdAt: string | null
   model: string | null
   /** クラウドのルーティンへ移行した記録がある。ローカルの実行は有効/無効に従い、移行後も動いている例がある */
   movedToCloud: boolean
@@ -172,6 +176,24 @@ export interface ChatRun {
   status: 'running' | 'idle'
 }
 
+/** cron の予定と実際の実行を突き合わせた結果 */
+export interface ScheduleHealth {
+  windowDays: number
+  /** 期間内にあった予定の数（直近の実行待ちは除く） */
+  expected: number
+  ran: number
+  missedCount: number
+  /** 実行が見つからなかった予定の時刻（新しい順・最大 20 件） */
+  missed: string[]
+  /** 予定より 30 分以上遅れて始まった実行の数（スリープからの復帰など） */
+  lateCount: number
+  maxDelayMs: number
+  /** 所要時間の中央値。実行が少ないときは 0 */
+  medianElapsedMs: number
+  /** 中央値の 3 倍かつ 10 分を超えて長引いた実行（新しい順・最大 5 件） */
+  slow: { id: string; startedAt: string; elapsedMs: number }[]
+}
+
 export interface ScheduledTask {
   source: ScheduleSource
   id: string
@@ -184,6 +206,8 @@ export interface ScheduledTask {
   /** 本文か説明の一部を伏せたか。共有前に内容を見直すための印 */
   redacted: boolean
   updatedAt: string
+  /** 予定どおり動いたか。有効な cron タスクだけ（無効・1 回のみ・cron 不正は null） */
+  health: ScheduleHealth | null
   /** 登録状態。アプリに登録が無い（削除済みなど）ときは null */
   schedule: ScheduleInfo | null
   /** 直近の実行（新しい順）。Code のタスクだけ。実行の判定はセッションの記録から行う */
@@ -232,4 +256,83 @@ export interface Overview {
   recent: SessionSummary[]
   daily: DailyCount[]
   repositories: Array<{ repository: Repository; sessions: number; running: number; lastActivityAt: string | null }>
+}
+
+export type DocKind = 'prompt' | 'reply' | 'tool' | 'commit' | 'file' | 'pr'
+
+export interface SearchHit {
+  kind: DocKind
+  text: string
+  ts: string
+  /** その操作の直前にあったユーザーの指示（コミット・ファイル・PR の「なぜ」を辿るため） */
+  context: string
+  session: Pick<SessionSummary, 'id' | 'title' | 'cwd' | 'gitBranch' | 'scheduledTask' | 'startedAt' | 'repositoryId'>
+}
+
+export interface SearchResult {
+  query: string
+  kind: DocKind | 'all'
+  hits: SearchHit[]
+  /** 上限で切る前の一致件数 */
+  total: number
+  sessionsSearched: number
+}
+
+export interface UsageBucket {
+  key: string
+  label: string
+  usage: TokenUsage
+  sessions: number
+}
+
+export interface UsageOverview {
+  days: number
+  sessions: number
+  total: TokenUsage
+  /** 応答の時刻（ローカル）の日付で集計 */
+  byDay: UsageBucket[]
+  byModel: UsageBucket[]
+  byRepository: UsageBucket[]
+  byScheduledTask: UsageBucket[]
+  scheduled: TokenUsage
+  interactive: TokenUsage
+  topSessions: { id: string; title: string; scheduledTask: string | null; usage: TokenUsage }[]
+}
+
+export interface BashPrefixStat {
+  /** 例: `git status`、`pnpm`。許可ルールにするときは `Bash(<prefix>:*)` */
+  prefix: string
+  count: number
+  sessions: number
+  /** ユーザー設定の許可ルールで既に通るか */
+  allowed: boolean
+  /** 破壊的な操作になり得るため、許可リストに入れる前に要確認 */
+  risky: boolean
+}
+
+export interface DeniedCall {
+  tool: string
+  summary: string
+  ts: string
+  sessionId: string
+  sessionTitle: string
+}
+
+export interface PermissionReport {
+  days: number
+  sessions: number
+  toolCounts: { name: string; count: number }[]
+  bashPrefixes: BashPrefixStat[]
+  denied: DeniedCall[]
+  deniedTotal: number
+  allowRules: string[]
+  settingsReadable: boolean
+}
+
+export interface TimelineData {
+  from: string
+  to: string
+  sessions: SessionSummary[]
+  peakConcurrent: number
+  peakAt: string
 }

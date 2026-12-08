@@ -18,6 +18,22 @@ const toolRank = computed(() => {
   const max = Math.max(1, ...counts.map(([, n]) => n))
   return counts.map(([name, n]) => ({ name, n, width: (n / max) * 100 }))
 })
+// サブエージェントの時間軸（セッション全体を 100% とした位置）
+const subTimeline = computed(() => {
+  const d = data.value
+  if (!d || d.subagents.length === 0) return []
+  const from = Date.parse(d.summary.startedAt || d.summary.endedAt)
+  const to = Math.max(Date.parse(d.summary.endedAt), ...d.subagents.map((a) => Date.parse(a.lastActivityAt)))
+  const span = Math.max(1, to - from)
+  const pos = (iso: string) => Math.min(100, Math.max(0, ((Date.parse(iso) - from) / span) * 100))
+  return d.subagents.map((a) => {
+    const left = pos(a.startedAt || a.lastActivityAt)
+    return { a, style: { left: `${left}%`, width: `${Math.max(0.8, pos(a.lastActivityAt) - left)}%` } }
+  })
+})
+const exportUrl = (results: boolean) => `/api/sessions/${id.value}/export?${new URLSearchParams({ ...(agent.value ? { agent: agent.value } : {}), ...(results ? { results: '1' } : {}) })}`
+const downloadUrl = computed(() => `${exportUrl(false)}${agent.value ? '&' : ''}download=1`)
+const fetchMarkdown = (results: boolean) => () => $fetch<string>(exportUrl(results), { responseType: 'text' })
 const currentAgent = computed(() => data.value?.subagents.find((a) => a.file === agent.value))
 </script>
 
@@ -31,6 +47,11 @@ const currentAgent = computed(() => data.value?.subagents.find((a) => a.file ===
         <StatusDot :status="data.summary.status" /> · <code>{{ data.summary.gitBranch || '-' }}</code> ·
         <span :title="data.summary.cwd">{{ data.summary.cwd }}</span>
       </p>
+      <div class="actions">
+        <CopyButton :text="fetchMarkdown(false)" label="Markdown でコピー（共有用）" />
+        <CopyButton :text="fetchMarkdown(true)" label="ツール出力も含めてコピー" />
+        <a :href="downloadUrl" download>.md をダウンロード</a>
+      </div>
       <p v-if="agent" class="chip chip--accent">
         サブエージェント {{ currentAgent?.agentType }} のログを表示中 —
         <NuxtLink :to="`/sessions/${id}`">メインのセッションに戻る</NuxtLink>
@@ -62,6 +83,9 @@ const currentAgent = computed(() => data.value?.subagents.find((a) => a.file ===
         <section class="card">
           <h2>サブエージェント（{{ data.subagents.length }}）</h2>
           <p v-if="data.subagents.length === 0" class="sub">起動していません</p>
+          <div v-if="subTimeline.length > 1" class="gantt__track" style="margin-bottom: 10px" role="img" aria-label="サブエージェントの実行時間帯">
+            <span v-for="t in subTimeline" :key="t.a.file" class="gantt__bar gantt__bar--sub" :style="t.style" :title="`${t.a.agentType}: ${formatDateTime(t.a.startedAt)} 〜 ${formatDateTime(t.a.lastActivityAt)}`" />
+          </div>
           <div v-for="a in data.subagents" :key="a.file" style="margin-bottom: 8px">
             <NuxtLink :to="{ path: `/sessions/${id}`, query: { agent: a.file } }">
               <span class="chip" :class="a.finished ? 'chip--ok' : 'chip--warn'">{{ a.finished ? '完了' : '実行中' }}</span>{{ a.agentType }}

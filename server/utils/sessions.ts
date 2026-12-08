@@ -238,12 +238,18 @@ async function readSubagents(file: SessionFile): Promise<Array<SubagentInfo>> {
         readFile(join(dir, name.replace(/\.jsonl$/, '.meta.json')), 'utf8').catch(() => '{}'),
       ])
       const meta = JSON.parse(metaRaw)
+      let startedAt = ''
+      for await (const e of readJsonl(join(dir, name), (l) => l.includes('"timestamp"'))) {
+        startedAt = e.timestamp ?? ''
+        break
+      }
       agents.push({
         file: name,
         agentType: meta.agentType ?? 'unknown',
         description: safeText(meta.description ?? '', 200).text,
         toolUseId: meta.toolUseId ?? '',
         finished: Boolean(meta.finished),
+        startedAt,
         lastActivityAt: new Date(s.mtimeMs).toISOString(),
       })
     } catch {

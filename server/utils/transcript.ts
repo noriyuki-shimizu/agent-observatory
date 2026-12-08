@@ -17,7 +17,7 @@ const SYSTEM_PREFIXES = [
   'Caveat:',
 ]
 
-const FILE_EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
+export const FILE_EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 
 export const emptyUsage = (): TokenUsage => ({ input: 0, output: 0, cacheRead: 0, cacheCreate: 0, thinking: 0 })
 
@@ -74,7 +74,7 @@ export function summarizeTool(name: string, input: any): string {
   return firstString ? firstLine(firstString) : ''
 }
 
-function resultText(content: unknown): string {
+export function resultText(content: unknown): string {
   if (typeof content === 'string') return content
   if (Array.isArray(content)) {
     return content
@@ -85,7 +85,7 @@ function resultText(content: unknown): string {
   return content == null ? '' : JSON.stringify(content)
 }
 
-function isSystemText(text: string): boolean {
+export function isSystemText(text: string): boolean {
   const head = text.trimStart()
   return SYSTEM_PREFIXES.some((p) => head.startsWith(p))
 }

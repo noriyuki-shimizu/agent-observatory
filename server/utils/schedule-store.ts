@@ -70,6 +70,7 @@ export function toStoredSchedule(source: ScheduleSource, raw: Record<string, unk
       enabled,
       nextRunAt,
       lastRunAt: iso(raw.lastRunAt),
+      createdAt: typeof raw.createdAt === 'number' ? new Date(raw.createdAt).toISOString() : iso(raw.createdAt),
       model: typeof raw.model === 'string' ? raw.model : null,
       movedToCloud,
     },

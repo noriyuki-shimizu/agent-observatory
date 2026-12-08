@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { BackgroundJob, ChatRun, ScheduleInfo, ScheduleSource, ScheduledOverview, ScheduledTask, SessionSummary } from '~~/shared/types'
 import { jobsDir, scheduledTasksDir } from './paths'
 import { redact, safeText } from './redact'
+import { computeHealth, type RunTime } from './schedule-health'
 import { listChatRuns, readScheduleStore } from './schedule-store'
 
 /** SKILL.md の先頭にある `---` で囲まれた frontmatter と本文に分ける */
@@ -17,7 +18,7 @@ export function parseSkill(raw: string): { meta: Record<string, string>; body: s
   return { meta, body: match[2]! }
 }
 
-type TaskDefinition = Omit<ScheduledTask, 'runs' | 'chatRuns' | 'runCount'>
+type TaskDefinition = Omit<ScheduledTask, 'runs' | 'chatRuns' | 'runCount' | 'health'>
 
 async function readDefinition(
   source: ScheduleSource,
@@ -132,6 +133,11 @@ export async function listJobs(): Promise<BackgroundJob[]> {
 }
 
 const RUNS_PER_TASK = 10
+/** 「予定どおり動いたか」を見る期間。長いと、無効だった期間まで未実行に数えてしまう */
+const HEALTH_WINDOW_DAYS = 14
+
+const healthOf = (t: TaskDefinition, runs: RunTime[], now: Date) =>
+  t.schedule?.enabled && t.schedule.cron ? computeHealth(t.schedule.cron, runs, now, HEALTH_WINDOW_DAYS, t.schedule.createdAt) : null
 
 const startOf = (s: SessionSummary) => s.startedAt || s.lastActivityAt
 
@@ -144,6 +150,7 @@ export function attachRuns(
   tasks: TaskDefinition[],
   sessions: SessionSummary[],
   chatRuns: Map<string, ChatRun[]> = new Map(),
+  now = new Date(),
 ): { tasks: ScheduledTask[]; unmatchedRuns: SessionSummary[] } {
   const byName = new Map<string, SessionSummary[]>()
   for (const s of sessions) {
@@ -155,13 +162,14 @@ export function attachRuns(
   const withRuns = tasks.map((t): ScheduledTask => {
     if (t.source === 'chat') {
       const runs = chatRuns.get(t.id) ?? []
-      return { ...t, runs: [], chatRuns: runs.slice(0, RUNS_PER_TASK), runCount: runs.length }
+      return { ...t, runs: [], chatRuns: runs.slice(0, RUNS_PER_TASK), runCount: runs.length, health: healthOf(t, runs, now) }
     }
     const runs = [...new Set([...(byName.get(t.id) ?? []), ...(byName.get(t.name) ?? [])])].sort((a, b) =>
       startOf(b).localeCompare(startOf(a)),
     )
     for (const key of [t.id, t.name]) used.add(key)
-    return { ...t, runs: runs.slice(0, RUNS_PER_TASK), chatRuns: [], runCount: runs.length }
+    const times = runs.map((r) => ({ id: r.id, startedAt: startOf(r), endedAt: r.endedAt }))
+    return { ...t, runs: runs.slice(0, RUNS_PER_TASK), chatRuns: [], runCount: runs.length, health: healthOf(t, times, now) }
   })
 
   // Chat のタスクと同じ名前で Code 側に実行が混ざることはないが、Chat 定義の名前は「未突き合わせ」から外しておく

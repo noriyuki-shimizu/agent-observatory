@@ -1,0 +1,299 @@
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { DocKind, TokenUsage } from '~~/shared/types'
+import { dataDir } from './paths'
+import { safeText } from './redact'
+import { emptyUsage, FILE_EDIT_TOOLS, isSystemText, resultText, summarizeTool } from './transcript'
+import { readJsonl } from './jsonl'
+
+/** 検索の 1 件分。全文を持つと重いので、1 行に切り詰めたものだけを持つ */
+export interface FactDoc {
+  k: DocKind
+  t: string
+  ts: string
+  /** 直前のユーザーの指示（先頭の 1 行） */
+  c: string
+}
+
+export interface DeniedFact {
+  tool: string
+  summary: string
+  ts: string
+}
+
+/** セッション 1 件の jsonl を 1 回なめて取り出した事実。使用量・検索・権限の分析が共通で使う */
+export interface SessionFacts {
+  /** キーは `YYYY-MM-DD|モデル`（応答の時刻のローカル日付） */
+  usage: Record<string, TokenUsage>
+  toolCounts: Record<string, number>
+  bashPrefixes: Record<string, number>
+  denied: DeniedFact[]
+  deniedCount: number
+  docs: FactDoc[]
+}
+
+/** 種類ごとの上限。長いセッションで索引が膨らまないようにする */
+const DOC_LIMITS: Record<DocKind, number> = { prompt: 200, reply: 250, tool: 300, file: 200, commit: 60, pr: 30 }
+const DOC_TEXT_MAX = 200
+const CONTEXT_MAX = 160
+const DENIED_MAX = 30
+
+const DENIAL = /doesn't want to proceed|was rejected|tool use was rejected|permission to use .* has been denied|has been denied|not allowed to|requires? (?:user )?(?:approval|permission)|blocked by (?:a )?hook/i
+const COMMIT_OUTPUT = /\[([^\]\n]+?) ([0-9a-f]{7,40})\] (.+)/
+const PR_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/
+
+/** 先頭の環境変数代入と `cd x &&` を除いた、実行コマンドの先頭部分（`git status`・`pnpm` など） */
+/** 先頭に付くだけで、続く語が実際のコマンドになる構文語（`do echo x`・`if git diff` など） */
+const SHELL_PREFIX = new Set(['do', 'then', 'else', 'if', 'while', 'until', '{', '!', 'time'])
+/** 行そのものがコマンドではない構文（`for f in …`・`done`・`fi` など） */
+const SHELL_SYNTAX = new Set(['for', 'case', 'select', 'function', 'in', 'esac', 'done', 'fi', '}', 'elif'])
+const TWO_WORD = new Set(['git', 'gh', 'pnpm', 'npm', 'npx', 'yarn', 'docker', 'aws', 'kubectl', 'proto', 'bq', 'gcloud', 'cargo', 'go', 'make', 'op'])
+export function bashPrefixes(command: string): string[] {
+  const result: string[] = []
+  // 引用符の中身とヒアドキュメントの本文には、コマンドではない文字列（コード・文章）が入るので落としてから区切る
+  const stripped = command
+    .replace(/<<-?\s*['"]?\w+['"]?[\s\S]*$/, '')
+    .replace(/"(?:[^"\\]|\\.)*"/g, '""')
+    .replace(/'[^']*'/g, "''")
+  for (const segment of stripped.split(/&&|\|\||;|\||\n/)) {
+    const words = segment.trim().split(/\s+/).filter((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w))
+    while (words[0] && SHELL_PREFIX.has(words[0])) words.shift()
+    const first = words[0]
+    if (!first || first === 'cd' || SHELL_SYNTAX.has(first) || !/^[A-Za-z0-9_./~][A-Za-z0-9_./~+-]*$/.test(first)) continue
+    const second = words[1]
+    result.push(TWO_WORD.has(first) && second && !second.startsWith('-') ? `${first} ${second}` : first)
+  }
+  return result
+}
+
+const localDate = (ts: string): string => {
+  const d = new Date(ts)
+  if (Number.isNaN(d.getTime())) return ''
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+const oneLine = (text: string, max: number): string => safeText(text.replace(/\s+/g, ' ').trim(), max).text
+
+/** 1 イベントずつ流し込んで事実を集める（全文をメモリに持たない） */
+export class FactsBuilder {
+  private readonly usageById = new Map<string, { key: string; usage: TokenUsage }>()
+  private readonly toolCounts: Record<string, number> = {}
+  private readonly prefixes: Record<string, number> = {}
+  private readonly denied: DeniedFact[] = []
+  private deniedCount = 0
+  private readonly docs: FactDoc[] = []
+  private readonly counts: Record<DocKind, number> = { prompt: 0, reply: 0, tool: 0, file: 0, commit: 0, pr: 0 }
+  private readonly files = new Set<string>()
+  private readonly pending = new Map<string, { name: string; summary: string; command: string; ts: string }>()
+  private lastPrompt = ''
+
+  private addDoc(k: DocKind, text: string, ts: string) {
+    if (!text || this.counts[k] >= DOC_LIMITS[k]) return
+    this.counts[k]++
+    this.docs.push({ k, t: oneLine(text, DOC_TEXT_MAX), ts, c: this.lastPrompt })
+  }
+
+  add(e: any): void {
+    const ts: string = e.timestamp ?? ''
+    if (e.type === 'user') return this.addUser(e, ts)
+    if (e.type === 'assistant') this.addAssistant(e, ts)
+  }
+
+  private addPrompt(text: string, ts: string, isMeta: boolean) {
+    if (isMeta || !text.trim() || isSystemText(text)) return
+    this.lastPrompt = oneLine(text, CONTEXT_MAX)
+    this.addDoc('prompt', text, ts)
+  }
+
+  private addUser(e: any, ts: string) {
+    const content = e.message?.content
+    if (typeof content === 'string') return this.addPrompt(content, ts, Boolean(e.isMeta))
+    if (!Array.isArray(content)) return
+    const texts: string[] = []
+    for (const block of content) {
+      if (block?.type === 'text') texts.push(block.text ?? '')
+      else if (block?.type === 'tool_result') this.addResult(block, ts)
+    }
+    if (texts.length) this.addPrompt(texts.join('\n'), ts, Boolean(e.isMeta))
+  }
+
+  private addResult(block: any, ts: string) {
+    const call = this.pending.get(block.tool_use_id)
+    if (!call) return
+    this.pending.delete(block.tool_use_id)
+    const text = resultText(block.content)
+    if (block.is_error && DENIAL.test(text.slice(0, 600))) {
+      this.deniedCount++
+      if (this.denied.length < DENIED_MAX) this.denied.push({ tool: call.name, summary: oneLine(call.summary, 160), ts })
+    }
+    if (call.name !== 'Bash' || block.is_error) return
+    if (/\bgit\s+commit\b/.test(call.command)) {
+      const m = text.match(COMMIT_OUTPUT)
+      if (m) this.addDoc('commit', `${m[2]!.slice(0, 7)} ${m[3]} (${m[1]})`, ts)
+    }
+    if (/\bgh\s+pr\s+create\b/.test(call.command)) {
+      const m = text.match(PR_URL)
+      if (m) this.addDoc('pr', m[0], ts)
+    }
+  }
+
+  private addAssistant(e: any, ts: string) {
+    const message = e.message ?? {}
+    // 1 回の応答が複数行に分かれて記録され、各行に同じ usage が入るため、応答 id で 1 件にまとめる
+    const id = message.id ?? e.requestId ?? e.uuid
+    const date = localDate(ts)
+    if (id && message.usage && message.model !== '<synthetic>' && date) {
+      this.usageById.set(id, {
+        key: `${date}|${message.model ?? 'unknown'}`,
+        usage: {
+          input: message.usage.input_tokens ?? 0,
+          output: message.usage.output_tokens ?? 0,
+          cacheRead: message.usage.cache_read_input_tokens ?? 0,
+          cacheCreate: message.usage.cache_creation_input_tokens ?? 0,
+          thinking: message.usage.output_tokens_details?.thinking_tokens ?? 0,
+        },
+      })
+    }
+    for (const block of Array.isArray(message.content) ? message.content : []) {
+      if (block.type === 'text' && block.text?.trim()) {
+        this.addDoc('reply', block.text, ts)
+      } else if (block.type === 'tool_use') {
+        const name: string = block.name ?? 'unknown'
+        const input = block.input ?? {}
+        const summary = summarizeTool(name, input)
+        this.toolCounts[name] = (this.toolCounts[name] ?? 0) + 1
+        const command = name === 'Bash' ? String(input.command ?? '') : ''
+        if (name === 'Bash') for (const p of bashPrefixes(command)) this.prefixes[p] = (this.prefixes[p] ?? 0) + 1
+        this.pending.set(block.id, { name, summary, command, ts })
+        this.addDoc('tool', `${name}: ${summary}`, ts)
+        if (FILE_EDIT_TOOLS.has(name)) {
+          const file = input.file_path ?? input.notebook_path
+          if (typeof file === 'string' && !this.files.has(file)) {
+            this.files.add(file)
+            this.addDoc('file', file, ts)
+          }
+        }
+      }
+    }
+  }
+
+  build(): SessionFacts {
+    const usage: Record<string, TokenUsage> = {}
+    for (const { key, usage: u } of this.usageById.values()) {
+      const t = (usage[key] ??= emptyUsage())
+      t.input += u.input
+      t.output += u.output
+      t.cacheRead += u.cacheRead
+      t.cacheCreate += u.cacheCreate
+      t.thinking += u.thinking
+    }
+    return {
+      usage,
+      toolCounts: this.toolCounts,
+      bashPrefixes: this.prefixes,
+      denied: this.denied,
+      deniedCount: this.deniedCount,
+      docs: this.docs,
+    }
+  }
+}
+
+export async function extractFacts(path: string): Promise<SessionFacts> {
+  const builder = new FactsBuilder()
+  for await (const e of readJsonl(path)) builder.add(e)
+  return builder.build()
+}
+
+// ---- キャッシュ（メモリ + .data/facts-cache.json）----
+
+interface CacheEntry {
+  mtimeMs: number
+  size: number
+  facts: SessionFacts
+}
+const CACHE_VERSION = 4
+const cache = new Map<string, CacheEntry>()
+let loaded: Promise<void> | null = null
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+let dirty = false
+
+const cacheFile = () => join(dataDir(), 'facts-cache.json')
+
+function loadCache(): Promise<void> {
+  loaded ??= (async () => {
+    try {
+      const parsed = JSON.parse(await readFile(cacheFile(), 'utf8'))
+      if (parsed.version === CACHE_VERSION) for (const [k, v] of Object.entries<CacheEntry>(parsed.entries)) cache.set(k, v)
+    } catch {
+      // 初回や壊れたキャッシュは、作り直せばよい
+    }
+  })()
+  return loaded
+}
+
+function scheduleSave(live: Set<string>) {
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(async () => {
+    try {
+      const entries: Record<string, CacheEntry> = {}
+      for (const [k, v] of cache) if (live.has(k)) entries[k] = v
+      await mkdir(dataDir(), { recursive: true })
+      const tmp = `${cacheFile()}.tmp`
+      await writeFile(tmp, JSON.stringify({ version: CACHE_VERSION, entries }))
+      await rename(tmp, cacheFile())
+    } catch {
+      // 保存できなくても、次回は読み直すだけで動作は変わらない
+    }
+  }, 3000)
+  saveTimer.unref?.()
+}
+
+export interface FactTarget {
+  id: string
+  path: string
+  mtimeMs: number
+  size: number
+}
+
+const inflight = new Map<string, Promise<SessionFacts>>()
+
+async function loadFacts(t: FactTarget): Promise<SessionFacts> {
+  const hit = cache.get(t.path)
+  if (hit && hit.mtimeMs === t.mtimeMs && hit.size === t.size) return hit.facts
+  const key = `${t.path}|${t.mtimeMs}|${t.size}`
+  let p = inflight.get(key)
+  if (!p) {
+    p = extractFacts(t.path).then((facts) => {
+      cache.set(t.path, { mtimeMs: t.mtimeMs, size: t.size, facts })
+      dirty = true
+      return facts
+    })
+    inflight.set(key, p)
+    p.finally(() => inflight.delete(key)).catch(() => {})
+  }
+  return p
+}
+
+/** 対象セッションの事実を返す。初回は全件を読むので数十秒かかることがあり、以降は変わった分だけ読む */
+export async function loadAllFacts(targets: FactTarget[]): Promise<Map<string, SessionFacts>> {
+  await loadCache()
+  const result = new Map<string, SessionFacts>()
+  let next = 0
+  const worker = async () => {
+    while (next < targets.length) {
+      const t = targets[next++]!
+      try {
+        result.set(t.id, await loadFacts(t))
+      } catch {
+        // 読めないセッション（途中で消えたなど）は集計から外す
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, targets.length) }, worker))
+  if (dirty) {
+    dirty = false
+    scheduleSave(new Set(cache.keys()))
+  }
+  return result
+}
