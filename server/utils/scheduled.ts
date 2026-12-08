@@ -1,6 +1,6 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { BackgroundJob, ScheduledTask } from '~~/shared/types'
+import type { BackgroundJob, ScheduledOverview, ScheduledTask, SessionSummary } from '~~/shared/types'
 import { jobsDir, scheduledTasksDir } from './paths'
 import { redact, safeText } from './redact'
 
@@ -16,7 +16,7 @@ export function parseSkill(raw: string): { meta: Record<string, string>; body: s
   return { meta, body: match[2]! }
 }
 
-export async function listScheduledTasks(): Promise<ScheduledTask[]> {
+export async function listScheduledTasks(): Promise<Omit<ScheduledTask, 'runs' | 'runCount'>[]> {
   const root = scheduledTasksDir()
   let dirs: string[]
   try {
@@ -24,7 +24,7 @@ export async function listScheduledTasks(): Promise<ScheduledTask[]> {
   } catch {
     return []
   }
-  const tasks: ScheduledTask[] = []
+  const tasks: Omit<ScheduledTask, 'runs' | 'runCount'>[] = []
   for (const dir of dirs) {
     const file = join(root, dir, 'SKILL.md')
     try {
@@ -78,4 +78,45 @@ export async function listJobs(): Promise<BackgroundJob[]> {
     }
   }
   return jobs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}
+
+const RUNS_PER_TASK = 10
+
+const startOf = (s: SessionSummary) => s.startedAt || s.lastActivityAt
+
+/**
+ * セッションの記録から、タスクごとの実行履歴を組み立てる。
+ * タスクはディレクトリ名（id）か frontmatter の name のどちらでも突き合わせる。
+ * 定義が見つからない実行は、見落とさないよう unmatchedRuns に分けて返す。
+ */
+export function attachRuns(
+  tasks: Omit<ScheduledTask, 'runs' | 'runCount'>[],
+  sessions: SessionSummary[],
+): { tasks: ScheduledTask[]; unmatchedRuns: SessionSummary[] } {
+  const byName = new Map<string, SessionSummary[]>()
+  for (const s of sessions) {
+    if (!s.scheduledTask) continue
+    byName.set(s.scheduledTask, [...(byName.get(s.scheduledTask) ?? []), s])
+  }
+
+  const used = new Set<string>()
+  const withRuns = tasks.map((t) => {
+    const runs = [...new Set([...(byName.get(t.id) ?? []), ...(byName.get(t.name) ?? [])])].sort((a, b) =>
+      startOf(b).localeCompare(startOf(a)),
+    )
+    for (const key of [t.id, t.name]) used.add(key)
+    return { ...t, runs: runs.slice(0, RUNS_PER_TASK), runCount: runs.length }
+  })
+
+  const unmatchedRuns = [...byName]
+    .filter(([name]) => !used.has(name))
+    .flatMap(([, runs]) => runs)
+    .sort((a, b) => startOf(b).localeCompare(startOf(a)))
+  return { tasks: withRuns, unmatchedRuns }
+}
+
+export async function buildScheduledOverview(sessions: SessionSummary[], windowDays: number): Promise<ScheduledOverview> {
+  const [tasks, jobs] = await Promise.all([listScheduledTasks(), listJobs()])
+  const { tasks: withRuns, unmatchedRuns } = attachRuns(tasks, sessions)
+  return { tasks: withRuns, jobs, unmatchedRuns, runsWindowDays: windowDays }
 }

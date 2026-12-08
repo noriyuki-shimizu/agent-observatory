@@ -73,6 +73,8 @@ export interface SessionSummary {
   firstPrompt: string
   startedAt: string
   lastActivityAt: string
+  /** 最後のイベントの時刻。lastActivityAt はファイルの更新時刻で、タイトルの書き足しなどでも進むため、所要時間にはこちらを使う */
+  endedAt: string
   sizeBytes: number
   status: 'running' | 'idle'
   entrypoint: string
@@ -81,6 +83,8 @@ export interface SessionSummary {
   /** git worktree（.claude/worktrees 配下）で動いたセッションか */
   isWorktree: boolean
   subagentCount: number
+  /** スケジュールタスクの実行なら、そのタスク名（最初の入力の <scheduled-task name="…"> から判定） */
+  scheduledTask: string | null
 }
 
 export interface SessionStats {
@@ -149,6 +153,19 @@ export interface ScheduledTask {
   /** 本文か説明の一部を伏せたか。共有前に内容を見直すための印 */
   redacted: boolean
   updatedAt: string
+  /** 直近の実行（新しい順）。実行の判定はセッションの記録から行う */
+  runs: SessionSummary[]
+  /** 集計期間内の実行回数（runs は表示用に件数を絞っている） */
+  runCount: number
+}
+
+export interface ScheduledOverview {
+  tasks: ScheduledTask[]
+  jobs: BackgroundJob[]
+  /** 実行の記録はあるが、定義（SKILL.md）が見つからないタスク */
+  unmatchedRuns: SessionSummary[]
+  /** 実行を探した期間（日） */
+  runsWindowDays: number
 }
 
 export interface BackgroundJob {

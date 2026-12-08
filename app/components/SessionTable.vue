@@ -22,6 +22,7 @@ defineProps<{ sessions: SessionSummary[]; showProject?: boolean }>()
         <td>
           <NuxtLink class="cell-title" :to="`/sessions/${s.id}`">{{ s.title }}</NuxtLink>
           <div class="cell-sub">
+            <span v-if="s.scheduledTask" class="chip chip--warn" title="スケジュールタスクの実行">⏱ {{ s.scheduledTask }}</span>
             <span v-if="s.subagentCount" class="chip chip--accent">サブエージェント {{ s.subagentCount }}</span>
             <span v-if="s.isWorktree" class="chip">worktree</span>
             {{ formatBytes(s.sizeBytes) }}

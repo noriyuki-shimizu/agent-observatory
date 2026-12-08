@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { BackgroundJob, ScheduledTask } from '~~/shared/types'
+import type { ScheduledOverview } from '~~/shared/types'
 
-const { data, refresh } = await useFetch<{ tasks: ScheduledTask[]; jobs: BackgroundJob[] }>('/api/scheduled')
+const { data, refresh } = await useFetch<ScheduledOverview>('/api/scheduled')
 usePolling(refresh, 10000)
 
 const jobChip = (state: string) => (state === 'blocked' ? 'chip--warn' : state === 'done' || state === 'completed' ? 'chip--ok' : state === 'failed' ? 'chip--err' : '')
@@ -16,14 +16,21 @@ const jobChip = (state: string) => (state === 'blocked' ? 'chip--warn' : state =
 
     <section class="card">
       <h2>スケジュールタスク（{{ data.tasks.length }}）</h2>
-      <p class="sub">cron 式や次回実行時刻はファイルに保存されていないため、ここには出ません。実行された結果は「セッション」に並びます。</p>
+      <p class="sub">
+        実行の履歴は、セッションの記録（直近 {{ data.runsWindowDays }} 日）から集めています。cron 式や次回の実行予定はファイルに無いため出せず、「予定どおり動かなかった」ことは分かりません。
+      </p>
       <p v-if="data.tasks.length === 0" class="empty">タスクはありません</p>
       <details v-for="t in data.tasks" :key="t.id" class="card" style="margin-top: 10px">
         <summary>
           <span class="cell-title">{{ t.name }}</span>
           <span class="sub"> · 定義の更新 {{ relativeTime(t.updatedAt) }}</span>
+          <span class="chip" :class="t.runCount ? 'chip--accent' : ''">実行 {{ t.runCount }} 回</span>
+          <span v-if="t.runs[0]" class="sub">最終 {{ relativeTime(t.runs[0].startedAt || t.runs[0].lastActivityAt) }}</span>
           <div class="cell-sub">{{ t.description }}</div>
         </summary>
+        <h2 style="margin-top: 12px">実行履歴（新しい順・最大 10 件）</h2>
+        <p v-if="t.runs.length === 0" class="sub">直近 {{ data.runsWindowDays }} 日の実行は見つかりません</p>
+        <ScheduledRuns v-else :runs="t.runs" />
         <div class="actions">
           <CopyButton :text="t.body" label="プロンプトをコピー" />
           <CopyButton :text="buildShareText(t)" label="共有用にコピー" />
@@ -31,6 +38,12 @@ const jobChip = (state: string) => (state === 'blocked' ? 'chip--warn' : state =
         </div>
         <pre class="body-pre" style="margin-top: 8px; max-height: 420px">{{ t.body }}</pre>
       </details>
+    </section>
+
+    <section v-if="data.unmatchedRuns.length" class="card">
+      <h2>定義が見つからないタスクの実行（{{ data.unmatchedRuns.length }}）</h2>
+      <p class="sub">削除・改名されたタスクの実行です。</p>
+      <SessionTable :sessions="data.unmatchedRuns" />
     </section>
 
     <section class="card">

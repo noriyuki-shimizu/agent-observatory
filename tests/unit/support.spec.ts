@@ -55,8 +55,8 @@ describe('parseSkill', () => {
 
 describe('overview helpers', () => {
   const session = (over: Partial<SessionSummary>): SessionSummary => ({
-    id: 'i', project: '', cwd: '', gitBranch: '', title: '', firstPrompt: '', startedAt: '', lastActivityAt: '2026-01-10T12:00:00', sizeBytes: 0,
-    status: 'idle', entrypoint: '', repositoryId: null, isWorktree: false, subagentCount: 0, ...over,
+    id: 'i', project: '', cwd: '', gitBranch: '', title: '', firstPrompt: '', startedAt: '', lastActivityAt: '2026-01-10T12:00:00', endedAt: '2026-01-10T12:00:00', sizeBytes: 0,
+    status: 'idle', entrypoint: '', repositoryId: null, isWorktree: false, subagentCount: 0, scheduledTask: null, ...over,
   })
 
   it('日別件数は対象期間の全日を 0 埋めで返す', () => {

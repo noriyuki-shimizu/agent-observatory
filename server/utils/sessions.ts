@@ -26,9 +26,17 @@ interface Head {
   entrypoint: string
   firstPrompt: string
   startedAt: string
+  scheduledTask: string
 }
 
-const headCache = new Map<string, { mtimeMs: number; size: number; value: Head & { title: string } }>()
+const SCHEDULED_TAG = /^<scheduled-task\s+name="([^"]{1,120})"/
+
+/** スケジュール実行のセッションは、最初のユーザー入力が <scheduled-task name="…"> で始まる */
+export function parseScheduledTask(firstUserText: string): string {
+  return firstUserText.trimStart().match(SCHEDULED_TAG)?.[1] ?? ''
+}
+
+const headCache = new Map<string, { mtimeMs: number; size: number; value: Head & { title: string; endedAt: string } }>()
 const detailCache = new Map<string, { mtimeMs: number; size: number; value: ReturnType<typeof buildTranscript> }>()
 const DETAIL_CACHE_LIMIT = 4
 
@@ -69,8 +77,9 @@ export async function listSessionFiles(): Promise<SessionFile[]> {
 }
 
 async function readHead(path: string): Promise<Head> {
-  const head: Head = { cwd: '', gitBranch: '', entrypoint: '', firstPrompt: '', startedAt: '' }
+  const head: Head = { cwd: '', gitBranch: '', entrypoint: '', firstPrompt: '', startedAt: '', scheduledTask: '' }
   let lines = 0
+  let sawFirstUser = false
   for await (const e of readJsonl(path, (l) => l.includes('"cwd"') || l.includes('"type":"user"'))) {
     if (++lines > HEAD_MAX_LINES) break
     if (!head.startedAt && e.timestamp) head.startedAt = e.timestamp
@@ -79,18 +88,37 @@ async function readHead(path: string): Promise<Head> {
       head.gitBranch = e.gitBranch ?? ''
       head.entrypoint = e.entrypoint ?? ''
     }
-    if (!head.firstPrompt && e.type === 'user') {
+    if (e.type === 'user') {
       const c = e.message?.content
       const text = typeof c === 'string' ? c : Array.isArray(c) ? c.find((b: any) => b?.type === 'text')?.text : ''
-      if (text && !text.trimStart().startsWith('<')) head.firstPrompt = text
+      // 判定に使うのは最初のユーザー入力だけ（後から貼られた文章に同じタグが出ても誤判定しない）
+      if (!sawFirstUser && text) {
+        sawFirstUser = true
+        head.scheduledTask = parseScheduledTask(text)
+      }
+      if (!head.firstPrompt && text && !text.trimStart().startsWith('<')) head.firstPrompt = text
     }
-    if (head.cwd && head.firstPrompt) break
+    if (head.cwd && (head.firstPrompt || head.scheduledTask)) break
   }
   return head
 }
 
-async function readTitle(path: string): Promise<string> {
-  const lines = await readTailLines(path)
+/** 末尾の行から、最後のイベントの時刻を返す。タイトルなど timestamp を持たない行は無視する */
+export function lastEventTimestamp(lines: string[]): string {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!
+    if (!line.includes('"timestamp":"')) continue
+    try {
+      const ts = JSON.parse(line).timestamp
+      if (typeof ts === 'string' && !Number.isNaN(Date.parse(ts))) return ts
+    } catch {
+      // 壊れた行は読み飛ばす
+    }
+  }
+  return ''
+}
+
+export function lastTitle(lines: string[]): string {
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i]!
     if (!line.includes('"type":"custom-title"') && !line.includes('"type":"agent-name"')) continue
@@ -105,11 +133,16 @@ async function readTitle(path: string): Promise<string> {
   return ''
 }
 
-async function loadHead(file: SessionFile): Promise<Head & { title: string }> {
+async function readTail(path: string): Promise<{ title: string; endedAt: string }> {
+  const lines = await readTailLines(path)
+  return { title: lastTitle(lines), endedAt: lastEventTimestamp(lines) }
+}
+
+async function loadHead(file: SessionFile): Promise<Head & { title: string; endedAt: string }> {
   const cached = headCache.get(file.path)
   if (cached && cached.mtimeMs === file.mtimeMs && cached.size === file.size) return cached.value
-  const [head, title] = await Promise.all([readHead(file.path), readTitle(file.path)])
-  const value = { ...head, title }
+  const [head, tail] = await Promise.all([readHead(file.path), readTail(file.path)])
+  const value = { ...head, ...tail }
   headCache.set(file.path, { mtimeMs: file.mtimeMs, size: file.size, value })
   return value
 }
@@ -144,16 +177,21 @@ async function toSummary(file: SessionFile, repositories: Repository[]): Promise
     project: head.cwd || file.projectDir.split(sep).pop() || '',
     cwd: head.cwd,
     gitBranch: head.gitBranch,
-    title: safeText(head.title || firstPrompt.split('\n')[0] || file.id, 120).text,
+    title: safeText(
+      head.title || (head.scheduledTask ? `スケジュール実行: ${head.scheduledTask}` : firstPrompt.split('\n')[0]) || file.id,
+      120,
+    ).text,
     firstPrompt,
     startedAt: head.startedAt,
     lastActivityAt: new Date(file.mtimeMs).toISOString(),
+    endedAt: head.endedAt || new Date(file.mtimeMs).toISOString(),
     sizeBytes: file.size,
     status: Date.now() - file.mtimeMs < RUNNING_WINDOW_MS ? 'running' : 'idle',
     entrypoint: head.entrypoint,
     repositoryId: repo?.id ?? null,
     isWorktree: head.cwd.includes(`${sep}.claude${sep}worktrees${sep}`),
     subagentCount: await countSubagents(file),
+    scheduledTask: head.scheduledTask || null,
   }
 }
 
