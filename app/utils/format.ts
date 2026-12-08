@@ -1,4 +1,4 @@
-export function relativeTime(iso: string, now = Date.now()): string {
+export function relativeTime(iso: string, now: number = useNow().value): string {
   if (!iso) return '-'
   const diff = Math.max(0, now - Date.parse(iso))
   const sec = Math.floor(diff / 1000)
@@ -54,7 +54,7 @@ export function toolLabel(name: string): string {
 }
 
 /** 未来の時刻までの目安（「3時間後」など）。過去なら「-」 */
-export function untilTime(iso: string, now = Date.now()): string {
+export function untilTime(iso: string, now: number = useNow().value): string {
   if (!iso) return '-'
   const diff = Date.parse(iso) - now
   if (diff <= 0) return '-'
