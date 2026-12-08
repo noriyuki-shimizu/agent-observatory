@@ -24,7 +24,12 @@ const jobChip = (state: string) => (state === 'blocked' ? 'chip--warn' : state =
           <span class="sub"> · 定義の更新 {{ relativeTime(t.updatedAt) }}</span>
           <div class="cell-sub">{{ t.description }}</div>
         </summary>
-        <pre class="body-pre" style="margin-top: 8px">{{ t.body }}</pre>
+        <div class="actions">
+          <CopyButton :text="t.body" label="プロンプトをコピー" />
+          <CopyButton :text="buildShareText(t)" label="共有用にコピー" />
+          <span v-if="t.redacted" class="chip chip--warn">シークレットらしき文字列を伏せています。共有前に内容を確認してください</span>
+        </div>
+        <pre class="body-pre" style="margin-top: 8px; max-height: 420px">{{ t.body }}</pre>
       </details>
     </section>
 

@@ -144,7 +144,10 @@ export interface ScheduledTask {
   id: string
   name: string
   description: string
+  /** プロンプト本文。共有でコピーするため切り詰めない（シークレットらしき文字列は伏せてある） */
   body: string
+  /** 本文か説明の一部を伏せたか。共有前に内容を見直すための印 */
+  redacted: boolean
   updatedAt: string
 }
 

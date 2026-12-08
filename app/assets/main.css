@@ -107,3 +107,5 @@ details > summary::-webkit-details-marker { display: none; }
 .body-pre { max-height: 260px; overflow: auto; background: #0c0f15; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
 
 .nowrap { white-space: nowrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px; }

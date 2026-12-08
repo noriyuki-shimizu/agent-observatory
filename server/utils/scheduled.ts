@@ -2,7 +2,7 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { BackgroundJob, ScheduledTask } from '~~/shared/types'
 import { jobsDir, scheduledTasksDir } from './paths'
-import { safeText } from './redact'
+import { redact, safeText } from './redact'
 
 /** SKILL.md の先頭にある `---` で囲まれた frontmatter と本文に分ける */
 export function parseSkill(raw: string): { meta: Record<string, string>; body: string } {
@@ -30,11 +30,16 @@ export async function listScheduledTasks(): Promise<ScheduledTask[]> {
     try {
       const [raw, s] = await Promise.all([readFile(file, 'utf8'), stat(file)])
       const { meta, body } = parseSkill(raw)
+      const trimmed = body.trim()
+      const safeBody = redact(trimmed)
+      const safeDescription = redact(meta.description ?? '')
       tasks.push({
         id: dir,
         name: meta.name || dir,
-        description: safeText(meta.description ?? '', 400).text,
-        body: safeText(body.trim(), 8000).text,
+        description: safeDescription,
+        // 共有でそのままコピーされるため、本文は切り詰めない
+        body: safeBody,
+        redacted: safeBody !== trimmed || safeDescription !== (meta.description ?? ''),
         updatedAt: new Date(s.mtimeMs).toISOString(),
       })
     } catch {
