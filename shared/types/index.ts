@@ -513,3 +513,46 @@ export interface ShareCandidatesReport {
   sessions: number
   candidates: ShareCandidate[]
 }
+
+/** スケジュールの引き継ぎ用に書き出す 1 タスク分。人のホームは `~` に、シークレットらしき文字列は伏せてある */
+export interface BundleTask {
+  /** 書き出し元。Code のタスクか、Chat（Cowork）のタスクか */
+  source: ScheduleSource
+  id: string
+  title: string
+  description: string
+  /** 定期実行の cron 式。定期実行でないタスクは null（手動実行のみ） */
+  cron: string | null
+  /** 書き出し元で有効だったか */
+  enabled: boolean
+  /** 書き出し元の作業ディレクトリ（ホームは `~`）。取り込む側は、同じリポジトリのセッションで登録する */
+  cwd: string | null
+  useWorktree: boolean
+  /** SKILL.md の本文（frontmatter を除く）。取り込んだあと、定期的に自動実行される指示 */
+  prompt: string
+  /** シークレットの伏せ字（[REDACTED]）が含まれる。取り込む側で補う必要がある */
+  redacted: boolean
+}
+
+export interface ScheduleBundle {
+  format: 'agent-observatory.scheduled-tasks'
+  version: 1
+  exportedAt: string
+  tasks: BundleTask[]
+}
+
+export interface TransferTask extends BundleTask {
+  /** 取り込む側（登録先ごと）に同じ id のタスクが既にある */
+  exists: Record<ScheduleSource, boolean>
+  /** 次回の実行予定（cron から求めた目安）。定期実行でなければ null */
+  nextRunAt: string | null
+  /** Claude にそのまま貼って登録してもらう指示。貼るセッション（登録先）ごと */
+  registerPrompts: Record<ScheduleSource, string>
+}
+
+export interface TransferPreview {
+  tasks: TransferTask[]
+  /** 読み込めなかったタスク（id と理由） */
+  skipped: Array<{ id: string; reason: string }>
+  exportedAt: string
+}

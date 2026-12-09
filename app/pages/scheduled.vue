@@ -32,7 +32,7 @@ const jobChip = (state: string) => (state === 'blocked' ? 'chip--warn' : state =
   <div v-if="data">
     <header class="page-head">
       <h1>スケジュール・バックグラウンドジョブ</h1>
-      <p class="sub">Code と Chat の定期実行タスク（cron・有効/無効・次回の予定・実行履歴）と、バックグラウンドジョブの状態（~/.claude/jobs）。クラウドのルーティンはローカルに実体がないため出ません。</p>
+      <p class="sub">Code と Chat の定期実行タスク（cron・有効/無効・次回の予定・実行履歴）と、バックグラウンドジョブの状態（~/.claude/jobs）。クラウドのルーティンはローカルに実体がないため出ません。他の人へ渡すときは <NuxtLink to="/schedule-transfer">スケジュールの引き継ぎ</NuxtLink> から書き出せます。</p>
     </header>
 
     <section v-if="attention.length" class="card">

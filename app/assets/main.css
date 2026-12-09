@@ -185,3 +185,11 @@ details > summary::-webkit-details-marker { display: none; }
 .candidate__score { text-align: right; white-space: nowrap; }
 .candidate__prompt { margin: 8px 0 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .candidate__reasons { margin: 8px 0 0; }
+
+.plain-list { list-style: none; margin: 8px 0; padding: 0; }
+.plain-list li { padding: 3px 0; }
+.notice { color: var(--warn); font-size: 13px; margin: 8px 0; }
+.plain-list input[type='checkbox'] { min-width: 0; margin-right: 8px; vertical-align: middle; }
+
+.steps { margin: 6px 0 12px; padding-left: 22px; font-size: 13px; line-height: 1.7; }
+.steps ul { margin: 2px 0; padding-left: 18px; color: var(--muted); }

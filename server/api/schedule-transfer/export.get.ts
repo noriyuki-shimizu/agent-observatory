@@ -1,0 +1,11 @@
+export default defineEventHandler(async (event) => {
+  const ids = String(getQuery(event).ids ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const bundle = await buildBundle(ids.length ? ids : undefined)
+  const date = new Date().toISOString().slice(0, 10)
+  setResponseHeader(event, 'content-type', 'application/json; charset=utf-8')
+  setResponseHeader(event, 'content-disposition', `attachment; filename="scheduled-tasks-${date}.json"`)
+  return JSON.stringify(bundle, null, 2)
+})

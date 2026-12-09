@@ -18,6 +18,9 @@ export interface StoredSchedule {
   /** SKILL.md の場所。Chat のタスクは ~/.claude の外（~/Claude/Scheduled）にある */
   filePath: string
   info: ScheduleInfo
+  /** タスクを実行する作業ディレクトリ。登録ファイルに無ければ null */
+  cwd: string | null
+  useWorktree: boolean
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
@@ -64,6 +67,8 @@ export function toStoredSchedule(source: ScheduleSource, raw: Record<string, unk
     id,
     displayName: typeof raw.displayName === 'string' && raw.displayName ? safeText(raw.displayName, 200).text : id,
     filePath,
+    cwd: typeof raw.cwd === 'string' && raw.cwd ? raw.cwd : null,
+    useWorktree: raw.useWorktree === true,
     info: {
       cron,
       fireAt,

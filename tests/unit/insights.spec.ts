@@ -5,6 +5,7 @@ import type { FactSet } from '../../server/utils/analysis'
 import { FactsBuilder, mcpServerOf, slashCommandOf, type SessionFacts } from '../../server/utils/facts'
 import { buildFailures, buildInsights, buildMcp, buildRepeatedPrompts, buildSkills, isRegularHour, promptKey } from '../../server/utils/insights'
 import { buildShareCandidates } from '../../server/utils/share-candidates'
+import { buildPreview, parseBundle, registerPrompt, replaceHome, toBundleTask } from '../../server/utils/schedule-transfer'
 import { describeMcpServer, diffConfigs, parseDescription } from '../../server/utils/repo-config'
 
 const user = (content: unknown, ts = '2026-12-08T01:00:00.000Z') => ({ type: 'user', timestamp: ts, message: { role: 'user', content } })
@@ -234,5 +235,71 @@ describe('buildShareCandidates', () => {
     expect(byId.once!.reasons).toContain('言い直し 1 回')
     // ユーザーの拒否は「事前の拒否・ブロック」には数えない
     expect(byId.rejected!.reasons).toEqual(expect.arrayContaining(['拒否なし', 'ユーザーが拒否 2 回']))
+  })
+})
+
+describe('スケジュールの引き継ぎ', () => {
+  const task = { source: 'code' as const, id: 'weekly-report', title: '週次レポート', description: '毎週金曜に集計する', body: 'cd /Users/alice/work/app\n集計して /Users/alice/out.md に書く', cron: '0 10 * * 5', enabled: true, cwd: '/Users/alice/work/app', useWorktree: false, redacted: false }
+  const bundle = (tasks: object[], extra: object = {}) => ({ format: 'agent-observatory.scheduled-tasks', version: 1, exportedAt: '2026-12-10T00:00:00.000Z', tasks, ...extra })
+
+  it('ホームディレクトリを ~ に置き換え、別の人のユーザー名を残さない', () => {
+    const t = toBundleTask(task, '/Users/alice')
+    expect(t.prompt).toBe('cd ~/work/app\n集計して ~/out.md に書く')
+    expect(t.cwd).toBe('~/work/app')
+    expect(replaceHome('/Users/alice2/x /Users/alice', '/Users/alice')).toBe('/Users/alice2/x ~')
+  })
+  it('伏せ字を含むタスクには印を付ける', () => {
+    expect(toBundleTask({ ...task, body: 'token=[REDACTED]' }, '/Users/alice').redacted).toBe(true)
+  })
+  it('書き出したものを、そのまま読み込める', () => {
+    const r = parseBundle(bundle([toBundleTask(task, '/Users/alice')]))
+    expect(r.skipped).toEqual([])
+    expect(r.tasks).toMatchObject([{ source: 'code', id: 'weekly-report', cron: '0 10 * * 5', enabled: true, cwd: '~/work/app' }])
+  })
+  it('このアプリのファイルでない・版が違うものは受け付けない', () => {
+    expect(() => parseBundle({ tasks: [] })).toThrow('書き出したファイルではありません')
+    expect(() => parseBundle(bundle([], { version: 2 }))).toThrow('未対応の版')
+    expect(() => parseBundle(null)).toThrow()
+  })
+  it('id・cron・プロンプトが不正なタスクは、理由つきで除く', () => {
+    const ok = toBundleTask(task, '/Users/alice')
+    const r = parseBundle(bundle([{ ...ok, id: '../evil' }, { ...ok, id: 'a', cron: 'まいにち' }, { ...ok, id: 'b', prompt: '  ' }, { ...ok, id: 'c' }, { ...ok, id: 'c' }]))
+    expect(r.tasks.map((t) => t.id)).toEqual(['c'])
+    expect(r.skipped.map((s) => s.reason)).toEqual([expect.stringContaining('id は'), expect.stringContaining('cron'), expect.stringContaining('プロンプト'), expect.stringContaining('重複')])
+  })
+  it('登録の指示に、値・プロンプト・注意が入る（本文の ``` に負けない囲みを使う）', () => {
+    const t = { ...toBundleTask({ ...task, body: '```sh\nls\n```', enabled: false }, '/Users/alice'), redacted: true }
+    const p = registerPrompt(t)
+    expect(p).toContain('taskId: weekly-report')
+    expect(p).toContain('cronExpression: 0 10 * * 5')
+    expect(p).toContain('````\n```sh\nls\n```\n````')
+    expect(p).toContain('元の作業ディレクトリは ~/work/app')
+    expect(p).toContain('無効でした')
+    expect(p).toContain('[REDACTED]')
+    expect(registerPrompt({ ...t, cron: null })).toContain('cronExpression: なし')
+  })
+  it('Chat のタスク（id にアンダースコア）を読み込め、古い形（source なし）は Code として扱う', () => {
+    const chat = toBundleTask({ ...task, source: 'chat', id: 'front_new_tech_news', cwd: null }, '/Users/alice')
+    const { source: _omit, ...old } = toBundleTask(task, '/Users/alice')
+    const r = parseBundle(bundle([chat, { ...old, id: 'old-one' }, { ...chat, source: 'code' }]))
+    expect(r.skipped).toEqual([])
+    expect(r.tasks.map((t) => `${t.source}:${t.id}`)).toEqual(['chat:front_new_tech_news', 'code:old-one', 'code:front_new_tech_news'])
+    // 同じ id でも、Code と Chat は別のタスク。同じ種類の重複は除く
+    expect(parseBundle(bundle([chat, chat])).skipped).toHaveLength(1)
+  })
+  it('登録の指示は、貼るセッション（登録先）を明記し、元と違う登録先なら注意を添える', () => {
+    const chat = toBundleTask({ ...task, source: 'chat', cwd: null }, '/Users/alice')
+    expect(registerPrompt(chat)).toContain('Chat（Cowork）のタスクとして登録')
+    expect(registerPrompt(chat)).not.toContain('元は')
+    const asCode = registerPrompt(chat, 'code')
+    expect(asCode).toContain('Codeのタスクとして登録')
+    expect(asCode).toContain('元はChat（Cowork）のタスクでした')
+    // 作業ディレクトリの確認は、Code に登録するときだけ
+    expect(registerPrompt(toBundleTask(task, '/Users/alice'), 'chat')).not.toContain('元の作業ディレクトリ')
+  })
+  it('プレビューは既存の id と次回の予定を付ける', () => {
+    const r = buildPreview(bundle([toBundleTask(task, '/Users/alice')]), new Set(['code:weekly-report']), new Date(2026, 11, 8, 12))
+    expect(r.tasks[0]).toMatchObject({ exists: { code: true, chat: false } })
+    expect(new Date(r.tasks[0]!.nextRunAt!).getDay()).toBe(5)
   })
 })
