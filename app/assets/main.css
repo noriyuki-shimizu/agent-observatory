@@ -207,3 +207,26 @@ details > summary::-webkit-details-marker { display: none; }
 .nav--collapsed .nav__brand, .nav--collapsed .nav__text, .nav--collapsed .nav__group-label { display: none; }
 .nav--collapsed .nav__link { justify-content: center; padding: 9px 0; }
 .nav--collapsed .nav__group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+
+/* 書き出す: 選択の一覧。左端の 1 本の軸（チェックボックス）→ 名前 → cron → 状態の列をそろえ、グループは見出しの帯で区切る */
+.pick__bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 12px 0 16px; padding: 10px 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
+.pick input[type='checkbox'], .pick__bar input[type='checkbox'], .pick__group input[type='checkbox'] { min-width: 0; width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); cursor: pointer; }
+.pick__all, .pick__head { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.pick__all > span:nth-of-type(1) { font-weight: 600; }
+.pick__count { color: var(--muted); font-size: 12px; }
+.pick__group { margin-bottom: 16px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.pick__head { padding: 9px 12px; background: var(--panel-2); border-bottom: 1px solid var(--line); }
+.pick__title { font-weight: 700; font-size: 13px; }
+.pick__list { list-style: none; margin: 0; padding: 0; }
+.pick__list li + li { border-top: 1px solid var(--line); }
+.pick__row { display: grid; grid-template-columns: 16px minmax(0, 1fr) 150px 52px; align-items: center; column-gap: 12px; padding: 9px 12px; cursor: pointer; }
+.pick__row:hover { background: var(--panel-2); }
+.pick__row--off .pick__name { color: var(--muted); }
+.pick__name { min-width: 0; overflow-wrap: anywhere; }
+.pick__cron { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.pick__state { justify-self: end; }
+.pick__row:has(input:focus-visible), .pick__head:has(input:focus-visible), .pick__all:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.btn-primary { display: inline-block; padding: 8px 16px; border-radius: 6px; background: var(--accent); color: #0b1220; font-weight: 700; text-decoration: none; }
+.btn-primary:hover { text-decoration: none; filter: brightness(1.08); }
+.btn-primary--off { background: var(--panel); color: var(--muted); border: 1px solid var(--line); font-weight: 500; cursor: not-allowed; }
+.btn-primary--off:hover { filter: none; }
