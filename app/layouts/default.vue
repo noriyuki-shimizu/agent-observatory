@@ -1,51 +1,71 @@
 <script setup lang="ts">
+import type { NavIconName } from '~/components/NavIcon.vue'
+
 // ページ遷移中（遷移先のデータ取得を待っている間）は、画面が止まって見えないよう状態を示す
 const { isLoading } = useLoadingIndicator()
 
+// メニューの縮小。再読み込みしても保ち、サーバーでの描画とずれないよう Cookie に持つ
+const collapsed = useCookie<boolean>('observatory-nav-collapsed', { default: () => false, maxAge: 60 * 60 * 24 * 365, sameSite: 'lax' })
+
 // メニューの分類。何を見たいか（作業の記録・定期実行・分析・改善と共有）で分ける
-const groups = [
+const groups: Array<{ label: string; items: Array<{ to: string; label: string; icon: NavIconName }> }> = [
   {
     label: '作業の記録',
     items: [
-      { to: '/sessions', label: 'セッション' },
-      { to: '/repositories', label: 'リポジトリ別' },
-      { to: '/timeline', label: 'タイムライン' },
-      { to: '/search', label: '検索・逆引き' },
+      { to: '/sessions', label: 'セッション', icon: 'sessions' },
+      { to: '/repositories', label: 'リポジトリ別', icon: 'repositories' },
+      { to: '/timeline', label: 'タイムライン', icon: 'timeline' },
+      { to: '/search', label: '検索・逆引き', icon: 'search' },
     ],
   },
   {
     label: 'スケジュール',
     items: [
-      { to: '/scheduled', label: 'スケジュール・ジョブ' },
-      { to: '/schedule-transfer', label: 'スケジュールの引き継ぎ' },
+      { to: '/scheduled', label: 'スケジュール・ジョブ', icon: 'scheduled' },
+      { to: '/schedule-transfer', label: 'スケジュールの引き継ぎ', icon: 'transfer' },
     ],
   },
   {
     label: '分析',
     items: [
-      { to: '/usage', label: '使用量' },
-      { to: '/permissions', label: '権限の分析' },
+      { to: '/usage', label: '使用量', icon: 'usage' },
+      { to: '/permissions', label: '権限の分析', icon: 'permissions' },
     ],
   },
   {
     label: '改善・共有',
     items: [
-      { to: '/insights', label: '利用の改善' },
-      { to: '/repo-config', label: '設定の比較' },
-      { to: '/share-candidates', label: '共有候補' },
+      { to: '/insights', label: '利用の改善', icon: 'insights' },
+      { to: '/repo-config', label: '設定の比較', icon: 'compare' },
+      { to: '/share-candidates', label: '共有候補', icon: 'share' },
     ],
   },
 ]
 </script>
 
 <template>
-  <div class="shell">
-    <nav class="nav" aria-label="メインメニュー">
-      <p class="nav__brand">Agent Observatory</p>
-      <NuxtLink class="nav__link" to="/" exact-active-class="router-link-active">全体</NuxtLink>
+  <div class="shell" :class="{ 'shell--collapsed': collapsed }">
+    <nav class="nav" :class="{ 'nav--collapsed': collapsed }" aria-label="メインメニュー">
+      <div class="nav__head">
+        <p class="nav__brand">Agent Observatory</p>
+        <button type="button" class="nav__toggle" :aria-expanded="!collapsed" :aria-label="collapsed ? 'メニューを広げる' : 'メニューを縮める'" :title="collapsed ? 'メニューを広げる' : 'メニューを縮める'" @click="collapsed = !collapsed">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M4 5h16v14H4z" />
+            <path d="M9 5v14" />
+            <path :d="collapsed ? 'M13 9.5l2.5 2.5-2.5 2.5' : 'M16 9.5 13.5 12l2.5 2.5'" />
+          </svg>
+        </button>
+      </div>
+      <NuxtLink class="nav__link" to="/" exact-active-class="router-link-active" :title="collapsed ? '全体' : undefined" :aria-label="collapsed ? '全体' : undefined">
+        <NavIcon name="home" />
+        <span class="nav__text">全体</span>
+      </NuxtLink>
       <div v-for="(group, i) in groups" :key="group.label" role="group" :aria-labelledby="`nav-group-${i}`" class="nav__group">
         <p :id="`nav-group-${i}`" class="nav__group-label">{{ group.label }}</p>
-        <NuxtLink v-for="item in group.items" :key="item.to" class="nav__link" :to="item.to">{{ item.label }}</NuxtLink>
+        <NuxtLink v-for="item in group.items" :key="item.to" class="nav__link" :to="item.to" :title="collapsed ? item.label : undefined" :aria-label="collapsed ? item.label : undefined">
+          <NavIcon :name="item.icon" />
+          <span class="nav__text">{{ item.label }}</span>
+        </NuxtLink>
       </div>
     </nav>
     <main class="main" :class="{ 'is-loading': isLoading }" :aria-busy="isLoading">

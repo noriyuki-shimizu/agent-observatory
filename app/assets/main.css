@@ -24,11 +24,16 @@ code, pre { font-family: var(--mono); font-size: 12px; }
 pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 
 .shell { display: grid; grid-template-columns: 200px 1fr; min-height: 100vh; }
+.shell--collapsed { grid-template-columns: 56px 1fr; }
 .nav { background: var(--panel); border-right: 1px solid var(--line); padding: 20px 12px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
-.nav__brand { font-weight: 700; margin: 0 8px 18px; }
+.nav__head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0 0 18px; }
+.nav__brand { font-weight: 700; margin: 0 0 0 8px; }
+.nav__toggle { display: inline-flex; padding: 5px; min-width: 0; border-color: transparent; background: transparent; color: var(--muted); cursor: pointer; }
+.nav__toggle:hover { background: var(--panel-2); color: var(--text); }
+.nav__toggle:focus-visible, .nav__link:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .nav__group { margin-top: 14px; }
 .nav__group-label { margin: 0 10px 4px; font-size: 11px; letter-spacing: 0.04em; color: var(--muted); }
-.nav__link { display: block; padding: 8px 10px; border-radius: 6px; color: var(--text); }
+.nav__link { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; color: var(--text); }
 .nav__link:hover { background: var(--panel-2); text-decoration: none; }
 .nav__link.router-link-active { background: var(--panel-2); color: var(--accent); }
 .main { padding: 24px 28px 60px; min-width: 0; max-width: 1280px; }
@@ -195,3 +200,10 @@ details > summary::-webkit-details-marker { display: none; }
 
 .steps { margin: 6px 0 12px; padding-left: 22px; font-size: 13px; line-height: 1.7; }
 .steps ul { margin: 2px 0; padding-left: 18px; color: var(--muted); }
+
+.nav-icon { flex: none; }
+.nav--collapsed { padding: 20px 8px; }
+.nav--collapsed .nav__head { justify-content: center; }
+.nav--collapsed .nav__brand, .nav--collapsed .nav__text, .nav--collapsed .nav__group-label { display: none; }
+.nav--collapsed .nav__link { justify-content: center; padding: 9px 0; }
+.nav--collapsed .nav__group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
