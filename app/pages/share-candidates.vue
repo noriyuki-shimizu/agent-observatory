@@ -16,7 +16,7 @@ const duration = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} 時間 $
     <header class="page-head">
       <h1>共有候補</h1>
       <p class="sub">
-        手順の見本として共有する価値がありそうなセッションの候補です。PR（なければコミット）まで到達し、エラーや拒否が少なく、スキルを使っているほど上に出ます。
+        手順の見本として共有する価値がありそうなセッションの候補です。PR（なければコミット）まで到達し、やり直し（あなたの言い直し・拒否）やエラーが少なく、スキルを使っているほど上に出ます。AI の回答が正しいかどうかは判定できないため、「言い直した・断った」という記録で代えています。
         点数は目安で、何を共有するかは、中身を確認してあなたが決めてください。ここから外へ送られることはありません。
       </p>
     </header>
@@ -39,6 +39,10 @@ const duration = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} 時間 $
         </div>
         <p v-if="c.firstPrompt" class="cell-sub candidate__prompt">最初の依頼: {{ c.firstPrompt }}</p>
         <p class="candidate__reasons"><span v-for="r in c.reasons" :key="r" class="chip chip--ok">{{ r }}</span></p>
+        <details v-if="c.correctionSamples.length" class="cell-sub candidate__corrections">
+          <summary>言い直しとして数えた発言（誤検出なら無視してください）</summary>
+          <ul><li v-for="(t, i) in c.correctionSamples" :key="i">{{ t }}</li></ul>
+        </details>
         <p v-if="c.prUrls.length" class="cell-sub"><template v-for="u in c.prUrls" :key="u"><a :href="u" target="_blank" rel="noopener noreferrer">{{ u }}</a>{{ ' ' }}</template></p>
         <div class="actions">
           <NuxtLink :to="`/sessions/${c.id}`" class="nowrap">中身を確認する</NuxtLink>

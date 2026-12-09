@@ -15,6 +15,12 @@ export interface FactDoc {
   c: string
 }
 
+/** ユーザーが AI に言い直した発言（訂正・否定）の冒頭。何が訂正されたかを画面で確かめられるよう、本文を 1 行で残す */
+export interface CorrectionFact {
+  ts: string
+  text: string
+}
+
 export interface FailedFact {
   tool: string
   summary: string
@@ -33,6 +39,12 @@ export interface SessionFacts {
   failed: FailedFact[]
   /** 拒否の回数（ユーザー・事前・フック）。failed の上限に関わらず全件 */
   deniedCount: number
+  /** そのうち、ユーザーが AI の提案を断った回数 */
+  userRejectedCount: number
+  /** ユーザーの言い直し（最初の依頼は除く）。CORRECTIONS_MAX 件まで */
+  corrections: CorrectionFact[]
+  /** 言い直しの全件数（corrections の上限に関わらず） */
+  correctionCount: number
   /** 拒否・エラーの全件数。failed の件数がこれより少なければ、上限で切っている */
   failedCount: number
   docs: FactDoc[]
@@ -66,6 +78,22 @@ const DOC_LIMITS: Record<DocKind, number> = { prompt: 200, reply: 250, tool: 300
 const DOC_TEXT_MAX = 200
 const CONTEXT_MAX = 160
 const FAILED_MAX = 200
+const CORRECTIONS_MAX = 20
+/** これより長い発言は、新しい依頼の説明であることが多く、訂正とは見なさない */
+const CORRECTION_MAX_LENGTH = 120
+
+/**
+ * AI の直前の応答を否定・訂正する言い回し。「ではなく」「戻して」のように通常の依頼にも出る語は、誤検出が多いので入れない。
+ * 点数は目安なので、拾い漏れより誤検出を減らす向きに絞っている。
+ */
+const CORRECTION =
+  /そうじゃない|そうではな[いく]|そういう意味|という意味(?:では|じゃ)な|意図と(?:違|異)|違います|違うよ|違うんです|ちがう|間違って(?:い|る)|間違いです|勘違い|言っていない|言ってない|求めていない|頼んでいない|頼んでない|そこではな|これじゃない|じゃなくて/
+
+/** ユーザーの発言が、AI の応答への言い直し（訂正・否定）かを判定する */
+export function isCorrection(text: string): boolean {
+  const t = text.trim()
+  return t.length > 0 && t.length <= CORRECTION_MAX_LENGTH && CORRECTION.test(t)
+}
 
 const USER_REJECTED = /doesn't want to proceed|was rejected|tool use was rejected/i
 const HOOK_BLOCKED = /blocked by (?:a |the )?hook|hook .*(?:blocked|denied)/i
@@ -123,6 +151,10 @@ export class FactsBuilder {
   private readonly failed: FailedFact[] = []
   private failedCount = 0
   private deniedCount = 0
+  private userRejectedCount = 0
+  private readonly corrections: CorrectionFact[] = []
+  private correctionCount = 0
+  private promptCount = 0
   private readonly docs: FactDoc[] = []
   private readonly counts: Record<DocKind, number> = { prompt: 0, reply: 0, tool: 0, file: 0, commit: 0, pr: 0 }
   private readonly files = new Set<string>()
@@ -148,6 +180,11 @@ export class FactsBuilder {
     const command = slashCommandOf(text)
     if (command) this.skills[`command:${command}`] = (this.skills[`command:${command}`] ?? 0) + 1
     if (isMeta || !text.trim() || isSystemText(text)) return
+    // 最初の依頼には、訂正する相手の応答がない
+    if (this.promptCount++ > 0 && isCorrection(text)) {
+      this.correctionCount++
+      if (this.corrections.length < CORRECTIONS_MAX) this.corrections.push({ ts, text: oneLine(text, CONTEXT_MAX) })
+    }
     this.lastPrompt = oneLine(text, CONTEXT_MAX)
     this.addDoc('prompt', text, ts)
   }
@@ -176,6 +213,7 @@ export class FactsBuilder {
       this.addError(call, text, cause !== 'error')
       this.failedCount++
       if (cause !== 'error') this.deniedCount++
+      if (cause === 'user') this.userRejectedCount++
       if (this.failed.length < FAILED_MAX) this.failed.push({ tool: call.name, summary: oneLine(call.summary, 160), ts, cause, message: oneLine(text, 160) })
     }
     if (call.name !== 'Bash' || block.is_error) return
@@ -258,6 +296,9 @@ export class FactsBuilder {
       bashPrefixes: this.prefixes,
       failed: this.failed,
       deniedCount: this.deniedCount,
+      userRejectedCount: this.userRejectedCount,
+      corrections: this.corrections,
+      correctionCount: this.correctionCount,
       failedCount: this.failedCount,
       docs: this.docs,
       skills: this.skills,
@@ -280,7 +321,7 @@ interface CacheEntry {
   size: number
   facts: SessionFacts
 }
-const CACHE_VERSION = 6
+const CACHE_VERSION = 7
 const cache = new Map<string, CacheEntry>()
 let loaded: Promise<void> | null = null
 let saveTimer: ReturnType<typeof setTimeout> | undefined

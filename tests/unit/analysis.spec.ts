@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '~~/shared/types'
 import { resolvePeriod } from '~~/shared/utils/period'
 import { buildPermissions, buildUsage, peakConcurrency, ruleAllows, searchFacts, type FactSet } from '../../server/utils/analysis'
-import { bashPrefixes, classifyFailure, FactsBuilder } from '../../server/utils/facts'
+import { bashPrefixes, classifyFailure, FactsBuilder, isCorrection } from '../../server/utils/facts'
 
 const user = (content: unknown, ts = '2026-12-08T01:00:00.000Z', extra: object = {}) => ({ type: 'user', timestamp: ts, message: { role: 'user', content }, ...extra })
 const assistant = (id: string, blocks: unknown[], usage: object, ts = '2026-12-08T01:00:05.000Z', model = 'claude-x') => ({
@@ -198,5 +198,35 @@ describe('buildPermissions: 拒否・エラーの一覧', () => {
   it('古い形の事実（failed がない）でも落ちない', () => {
     const set: FactSet = { sessions: [session('a', null)], facts: new Map([['a', { ...facts([]), failed: undefined, failedCount: undefined }]]) }
     expect(buildPermissions(set, resolvePeriod({ days: 0 }, 30), { rules: [], readable: true }).failed).toEqual([])
+  })
+})
+
+describe('isCorrection', () => {
+  it('AI の応答を否定・訂正する短い発言を拾う', () => {
+    for (const t of ['そうじゃなくて、こっちです', 'そういう意味ではなく、一覧の話です', '意図と違います', '頼んでいないことまでやっています', '勘違いしていますよ']) expect(isCorrection(t)).toBe(true)
+  })
+  it('通常の依頼や、新しい依頼の長い説明は拾わない', () => {
+    for (const t of ['サーバを止めて env を戻して', '一覧ではなくカードで表示してください', '', '  ']) expect(isCorrection(t)).toBe(false)
+    expect(isCorrection(`そうじゃない。${'長い説明'.repeat(50)}`)).toBe(false)
+  })
+})
+
+describe('FactsBuilder: 言い直しとユーザーの拒否', () => {
+  const user = (text: string) => ({ type: 'user', timestamp: '2026-12-08T01:00:00.000Z', message: { content: text } })
+  it('最初の依頼は数えず、2 回目以降の言い直しを集める', () => {
+    const b = new FactsBuilder()
+    b.add(user('そうじゃないものを直してほしい（最初の依頼）'))
+    b.add(user('そうじゃなくて、こっちです'))
+    b.add(user('ありがとうございます'))
+    const f = b.build()
+    expect(f.correctionCount).toBe(1)
+    expect(f.corrections.map((c) => c.text)).toEqual(['そうじゃなくて、こっちです'])
+  })
+  it('ツール実行をユーザーが断った回数を数える', () => {
+    const b = new FactsBuilder()
+    b.add({ type: 'assistant', timestamp: '2026-12-08T01:00:00.000Z', message: { id: 'm1', content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'rm -rf x' } }] } })
+    b.add({ type: 'user', timestamp: '2026-12-08T01:00:01.000Z', message: { content: [{ type: 'tool_result', tool_use_id: 't1', is_error: true, content: "The user doesn't want to proceed with this tool use." }] } })
+    const f = b.build()
+    expect(f).toMatchObject({ userRejectedCount: 1, deniedCount: 1 })
   })
 })

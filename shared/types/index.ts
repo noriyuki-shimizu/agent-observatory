@@ -492,7 +492,14 @@ export interface ShareCandidate {
   reasons: string[]
   toolCalls: number
   errorRate: number
+  /** 拒否の合計（ユーザー・事前・フック） */
   denied: number
+  /** そのうち、ユーザーが AI の提案を断った回数 */
+  userRejected: number
+  /** ユーザーが AI に言い直した回数 */
+  corrections: number
+  /** 言い直しの発言（冒頭）。誤検出かどうかを確かめるために出す */
+  correctionSamples: string[]
   prUrls: string[]
   commits: number
   skills: string[]
