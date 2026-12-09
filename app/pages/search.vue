@@ -34,8 +34,8 @@ const KIND_LABEL: Record<string, string> = { prompt: '指示', reply: '応答', 
       </p>
     </header>
 
-    <form class="toolbar" role="search" @submit.prevent="submit">
-      <input v-model="text" type="search" aria-label="検索語" placeholder="語（空白区切りで AND）・コミットのハッシュ・ファイル名・PR の URL" style="min-width: 380px" />
+    <form class="toolbar toolbar--search" role="search" @submit.prevent="submit">
+      <input v-model="text" type="search" aria-label="検索語" placeholder="語（空白区切りで AND）・コミットのハッシュ・ファイル名・PR の URL" class="toolbar__grow" />
       <select v-model="kind" aria-label="種類">
         <option value="all">すべて</option>
         <option v-for="(label, k) in KIND_LABEL" :key="k" :value="k">{{ label }}</option>

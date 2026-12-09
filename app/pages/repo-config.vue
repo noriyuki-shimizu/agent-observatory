@@ -38,12 +38,12 @@ const count = (n: number) => (n ? String(n) : '-')
           <h2>リポジトリごとの設定</h2>
           <table class="table">
             <thead>
-              <tr><th>リポジトリ</th><th>CLAUDE.md</th><th class="num">スキル</th><th class="num">コマンド</th><th class="num">エージェント</th><th class="num">MCP</th><th class="num">許可ルール</th><th class="num">フック</th></tr>
+              <tr><th>リポジトリ</th><th class="num">CLAUDE.md</th><th class="num">スキル</th><th class="num">コマンド</th><th class="num">エージェント</th><th class="num">MCP</th><th class="num">許可ルール</th><th class="num">フック</th></tr>
             </thead>
             <tbody>
               <tr v-for="r in data.repositories" :key="r.id">
                 <td><NuxtLink :to="`/repositories/${r.id}`" class="cell-title">{{ r.name }}</NuxtLink><div class="cell-sub">{{ r.path }}</div></td>
-                <td>{{ r.claudeMd.exists ? `${r.claudeMd.lines} 行` : 'なし' }}</td>
+                <td class="num">{{ r.claudeMd.exists ? `${r.claudeMd.lines} 行` : 'なし' }}</td>
                 <td class="num">{{ count(r.skills.length) }}</td>
                 <td class="num">{{ count(r.commands.length) }}</td>
                 <td class="num">{{ count(r.agents.length) }}</td>

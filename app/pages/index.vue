@@ -44,12 +44,12 @@ const maxDaily = computed(() => Math.max(1, ...(data.value?.daily.map((d) => d.c
         まだ登録がありません。<NuxtLink to="/repositories">リポジトリ別</NuxtLink>から追加できます
       </p>
       <table v-else class="table">
-        <thead><tr><th>リポジトリ</th><th>セッション</th><th>実行中</th><th>最終更新</th></tr></thead>
+        <thead><tr><th>リポジトリ</th><th class="num">セッション</th><th class="num">実行中</th><th>最終更新</th></tr></thead>
         <tbody>
           <tr v-for="r in data.repositories" :key="r.repository.id">
             <td><NuxtLink :to="`/repositories/${r.repository.id}`">{{ r.repository.name }}</NuxtLink><div class="cell-sub">{{ r.repository.path }}</div></td>
-            <td>{{ r.sessions }}</td>
-            <td>{{ r.running }}</td>
+            <td class="num">{{ r.sessions }}</td>
+            <td class="num">{{ r.running }}</td>
             <td>{{ r.lastActivityAt ? relativeTime(r.lastActivityAt) : '-' }}</td>
           </tr>
         </tbody>

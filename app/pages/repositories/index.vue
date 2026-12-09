@@ -58,12 +58,12 @@ async function add() {
     <section class="card">
       <p v-if="!data || data.length === 0" class="empty">まだ登録がありません。上のフォームからパスを追加してください</p>
       <table v-else class="table">
-        <thead><tr><th>リポジトリ</th><th>セッション（30 日）</th><th>実行中</th><th>最終更新</th><th><span class="sr-only">操作</span></th></tr></thead>
+        <thead><tr><th>リポジトリ</th><th class="num">セッション（30 日）</th><th class="num">実行中</th><th>最終更新</th><th><span class="sr-only">操作</span></th></tr></thead>
         <tbody>
           <tr v-for="r in data" :key="r.repository.id">
             <td><NuxtLink class="cell-title" :to="`/repositories/${r.repository.id}`">{{ r.repository.name }}</NuxtLink><div class="cell-sub">{{ r.repository.path }}</div></td>
-            <td>{{ r.sessions }}</td>
-            <td>{{ r.running }}</td>
+            <td class="num">{{ r.sessions }}</td>
+            <td class="num">{{ r.running }}</td>
             <td>{{ r.lastActivityAt ? relativeTime(r.lastActivityAt) : '-' }}</td>
             <td class="nowrap">
               <button type="button" class="danger" :disabled="removing === r.repository.id" :aria-label="`${r.repository.name} を登録から外す`" @click="remove(r.repository.id, r.repository.name)">登録から外す</button>

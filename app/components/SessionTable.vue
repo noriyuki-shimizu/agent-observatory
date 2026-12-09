@@ -25,10 +25,10 @@ defineProps<{ sessions: SessionSummary[]; showProject?: boolean }>()
             <span v-if="s.scheduledTask" class="chip chip--warn" title="スケジュールタスクの実行">⏱ {{ s.scheduledTask }}</span>
             <span v-if="s.subagentCount" class="chip chip--accent">サブエージェント {{ s.subagentCount }}</span>
             <span v-if="s.isWorktree" class="chip">worktree</span>
-            {{ formatBytes(s.sizeBytes) }}
+            <span class="nowrap">{{ formatBytes(s.sizeBytes) }}</span>
           </div>
         </td>
-        <td v-if="showProject" :title="s.cwd"><span class="cell-sub">{{ shortPath(s.cwd) }}</span></td>
+        <td v-if="showProject" :title="s.cwd"><span class="cell-sub cell-path">{{ shortPath(s.cwd) }}</span></td>
         <td><code>{{ s.gitBranch || '-' }}</code></td>
         <td class="nowrap" :title="formatDateTime(s.lastActivityAt)">{{ relativeTime(s.lastActivityAt) }}</td>
       </tr>
