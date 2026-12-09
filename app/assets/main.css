@@ -24,8 +24,10 @@ code, pre { font-family: var(--mono); font-size: 12px; }
 pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 
 .shell { display: grid; grid-template-columns: 200px 1fr; min-height: 100vh; }
-.nav { background: var(--panel); border-right: 1px solid var(--line); padding: 20px 12px; position: sticky; top: 0; height: 100vh; }
+.nav { background: var(--panel); border-right: 1px solid var(--line); padding: 20px 12px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .nav__brand { font-weight: 700; margin: 0 8px 18px; }
+.nav__group { margin-top: 14px; }
+.nav__group-label { margin: 0 10px 4px; font-size: 11px; letter-spacing: 0.04em; color: var(--muted); }
 .nav__link { display: block; padding: 8px 10px; border-radius: 6px; color: var(--text); }
 .nav__link:hover { background: var(--panel-2); text-decoration: none; }
 .nav__link.router-link-active { background: var(--panel-2); color: var(--accent); }
