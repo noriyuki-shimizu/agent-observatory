@@ -175,3 +175,7 @@ details > summary::-webkit-details-marker { display: none; }
 .skeleton__bar--row { height: 18px; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 @media (prefers-reduced-motion: reduce) { .skeleton__bar, .skeleton__block { animation: none; } }
+
+.subhead { margin-top: 18px; }
+.rules { margin-top: 14px; }
+.rules > summary { cursor: pointer; color: var(--accent); margin-bottom: 8px; }

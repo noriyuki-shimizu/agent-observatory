@@ -15,6 +15,8 @@ const { isLoading } = useLoadingIndicator()
       <NuxtLink class="nav__link" to="/search">検索・逆引き</NuxtLink>
       <NuxtLink class="nav__link" to="/usage">使用量</NuxtLink>
       <NuxtLink class="nav__link" to="/permissions">権限の分析</NuxtLink>
+      <NuxtLink class="nav__link" to="/insights">利用の改善</NuxtLink>
+      <NuxtLink class="nav__link" to="/repo-config">設定の比較</NuxtLink>
     </nav>
     <main class="main" :class="{ 'is-loading': isLoading }" :aria-busy="isLoading">
       <PageSkeleton v-if="isLoading" />

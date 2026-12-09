@@ -346,3 +346,92 @@ export interface TimelineData {
   peakConcurrent: number
   peakAt: string
 }
+
+// ---- 利用の改善（繰り返しの依頼・スキル・失敗・MCP）----
+
+export interface RepeatedPrompt {
+  /** 同じ依頼とみなしたグループの代表（先頭の例） */
+  sample: string
+  count: number
+  sessions: number
+  /** 依頼があった日の数 */
+  days: number
+  lastTs: string
+  /** schedule: 決まった時間帯に繰り返している / skill: 時間は決まっていない */
+  suggestion: 'schedule' | 'skill'
+  /** 例（最大 3 件） */
+  examples: string[]
+}
+
+export interface SkillStat {
+  name: string
+  /** skill: Skill ツールでの呼び出し / command: スラッシュコマンド */
+  kind: 'skill' | 'command'
+  count: number
+  sessions: number
+  /** このマシン（ユーザー共通・登録リポジトリ）に定義が見つかったか。プラグイン由来などは false になり得る */
+  found: boolean
+}
+
+export interface FailureStat {
+  /** `Bash: pnpm`・`Read` など */
+  key: string
+  count: number
+  sessions: number
+  /** エラー本文の先頭（1 行） */
+  sample: string
+  /** 許可されなかった（拒否）呼び出しか */
+  denied: boolean
+}
+
+export interface McpStat {
+  server: string
+  calls: number
+  errors: number
+  sessions: number
+}
+
+export interface InsightsReport {
+  days: number
+  from: string
+  to: string
+  sessions: number
+  /** 集計から外した、スケジュール実行のセッション数 */
+  scheduledSessions: number
+  repeatedPrompts: RepeatedPrompt[]
+  skills: SkillStat[]
+  /** 定義はあるが、期間内に一度も使われなかったスキル・コマンド */
+  unusedSkills: string[]
+  failures: FailureStat[]
+  mcp: McpStat[]
+}
+
+// ---- リポジトリごとの設定の比較 ----
+
+export interface RepoConfigEntry {
+  id: string
+  name: string
+  path: string
+  claudeMd: { exists: boolean; lines: number }
+  skills: string[]
+  commands: string[]
+  agents: string[]
+  mcpServers: string[]
+  allowRules: string[]
+  hooks: string[]
+}
+
+export interface ConfigDiffRow {
+  kind: 'skills' | 'commands' | 'agents' | 'mcpServers' | 'allowRules' | 'hooks'
+  name: string
+  /** 持っているリポジトリの id */
+  has: string[]
+}
+
+export interface RepoConfigReport {
+  repositories: RepoConfigEntry[]
+  /** ユーザー共通（~/.claude）の定義 */
+  user: { skills: string[]; commands: string[]; agents: string[]; allowRules: string[] }
+  /** 一部のリポジトリにしかない項目（全部が持つものは出さない） */
+  diffs: ConfigDiffRow[]
+}

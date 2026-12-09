@@ -30,6 +30,29 @@ export interface SessionFacts {
   denied: DeniedFact[]
   deniedCount: number
   docs: FactDoc[]
+  /** スキル（Skill ツール）とスラッシュコマンドの呼び出し回数。キーは `skill:名前` / `command:名前` */
+  skills: Record<string, number>
+  /** MCP サーバーごとの呼び出し数とエラー数 */
+  mcp: Record<string, { calls: number; errors: number }>
+  /** ツール（Bash はコマンド先頭）ごとのエラー。拒否（denied）と通常のエラーを分ける */
+  errors: Record<string, { count: number; sample: string; denied: boolean }>
+}
+
+/** 組み込みのスラッシュコマンド。スキルやユーザー定義のコマンドではないので数えない */
+const BUILTIN_COMMANDS = new Set(['model', 'compact', 'clear', 'help', 'config', 'mcp', 'permissions', 'resume', 'init', 'login', 'logout', 'cost', 'status', 'doctor', 'memory', 'agents', 'hooks', 'ide', 'context', 'usage', 'fast', 'exit', 'quit', 'bug', 'vim', 'terminal-setup', 'add-dir', 'rewind', 'export', 'plugin', 'plugins', 'effort', 'theme', 'output-style', 'review', 'schedule', 'loop', 'security-review', 'pr-comments', 'release-notes', 'statusline', 'upgrade', 'privacy-settings', 'todos', 'bashes', 'tasks', 'btw', 'fork'])
+const COMMAND_TAG = /<command-name>\s*\/?([^<\s]+)\s*<\/command-name>/
+const ERRORS_MAX = 40
+
+/** `<command-name>/foo</command-name>` を含む入力から、組み込みでないコマンド名を取り出す */
+export function slashCommandOf(text: string): string | null {
+  const name = COMMAND_TAG.exec(text)?.[1]
+  return name && !BUILTIN_COMMANDS.has(name) ? name : null
+}
+
+/** `mcp__サーバー名__ツール名` からサーバー名を取り出す */
+export function mcpServerOf(tool: string): string | null {
+  const m = /^mcp__(.+?)__/.exec(tool)
+  return m ? m[1]! : null
 }
 
 /** 種類ごとの上限。長いセッションで索引が膨らまないようにする */
@@ -87,6 +110,9 @@ export class FactsBuilder {
   private readonly files = new Set<string>()
   private readonly pending = new Map<string, { name: string; summary: string; command: string; ts: string }>()
   private lastPrompt = ''
+  private readonly skills: Record<string, number> = {}
+  private readonly mcp: Record<string, { calls: number; errors: number }> = {}
+  private readonly errors: Record<string, { count: number; sample: string; denied: boolean }> = {}
 
   private addDoc(k: DocKind, text: string, ts: string) {
     if (!text || this.counts[k] >= DOC_LIMITS[k]) return
@@ -101,6 +127,8 @@ export class FactsBuilder {
   }
 
   private addPrompt(text: string, ts: string, isMeta: boolean) {
+    const command = slashCommandOf(text)
+    if (command) this.skills[`command:${command}`] = (this.skills[`command:${command}`] ?? 0) + 1
     if (isMeta || !text.trim() || isSystemText(text)) return
     this.lastPrompt = oneLine(text, CONTEXT_MAX)
     this.addDoc('prompt', text, ts)
@@ -123,9 +151,15 @@ export class FactsBuilder {
     if (!call) return
     this.pending.delete(block.tool_use_id)
     const text = resultText(block.content)
-    if (block.is_error && DENIAL.test(text.slice(0, 600))) {
-      this.deniedCount++
-      if (this.denied.length < DENIED_MAX) this.denied.push({ tool: call.name, summary: oneLine(call.summary, 160), ts })
+    const server = mcpServerOf(call.name)
+    if (server && block.is_error) this.mcp[server]!.errors++
+    if (block.is_error) {
+      const denied = DENIAL.test(text.slice(0, 600))
+      this.addError(call, text, denied)
+      if (denied) {
+        this.deniedCount++
+        if (this.denied.length < DENIED_MAX) this.denied.push({ tool: call.name, summary: oneLine(call.summary, 160), ts })
+      }
     }
     if (call.name !== 'Bash' || block.is_error) return
     if (/\bgit\s+commit\b/.test(call.command)) {
@@ -136,6 +170,16 @@ export class FactsBuilder {
       const m = text.match(PR_URL)
       if (m) this.addDoc('pr', m[0], ts)
     }
+  }
+
+  /** エラーはツール単位（Bash はコマンド先頭単位）にまとめる。同じ原因で繰り返しつまずく場所を見つけるため */
+  private addError(call: { name: string; command: string }, text: string, denied: boolean) {
+    const base = call.name === 'Bash' ? (bashPrefixes(call.command)[0] ?? 'Bash') : call.name
+    const key = `${call.name === 'Bash' ? 'Bash: ' : ''}${base}${denied ? '|denied' : ''}`
+    const e = this.errors[key]
+    if (e) return void e.count++
+    if (Object.keys(this.errors).length >= ERRORS_MAX) return
+    this.errors[key] = { count: 1, sample: oneLine(text, 160), denied }
   }
 
   private addAssistant(e: any, ts: string) {
@@ -163,6 +207,9 @@ export class FactsBuilder {
         const input = block.input ?? {}
         const summary = summarizeTool(name, input)
         this.toolCounts[name] = (this.toolCounts[name] ?? 0) + 1
+        const server = mcpServerOf(name)
+        if (server) (this.mcp[server] ??= { calls: 0, errors: 0 }).calls++
+        if (name === 'Skill' && typeof input.skill === 'string' && input.skill) this.skills[`skill:${input.skill}`] = (this.skills[`skill:${input.skill}`] ?? 0) + 1
         const command = name === 'Bash' ? String(input.command ?? '') : ''
         if (name === 'Bash') for (const p of bashPrefixes(command)) this.prefixes[p] = (this.prefixes[p] ?? 0) + 1
         this.pending.set(block.id, { name, summary, command, ts })
@@ -195,6 +242,9 @@ export class FactsBuilder {
       denied: this.denied,
       deniedCount: this.deniedCount,
       docs: this.docs,
+      skills: this.skills,
+      mcp: this.mcp,
+      errors: this.errors,
     }
   }
 }
@@ -212,7 +262,7 @@ interface CacheEntry {
   size: number
   facts: SessionFacts
 }
-const CACHE_VERSION = 4
+const CACHE_VERSION = 5
 const cache = new Map<string, CacheEntry>()
 let loaded: Promise<void> | null = null
 let saveTimer: ReturnType<typeof setTimeout> | undefined

@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest'
+import type { RepoConfigEntry, SessionSummary } from '~~/shared/types'
+import { resolvePeriod } from '~~/shared/utils/period'
+import type { FactSet } from '../../server/utils/analysis'
+import { FactsBuilder, mcpServerOf, slashCommandOf, type SessionFacts } from '../../server/utils/facts'
+import { buildFailures, buildInsights, buildMcp, buildRepeatedPrompts, buildSkills, isRegularHour, promptKey } from '../../server/utils/insights'
+import { diffConfigs } from '../../server/utils/repo-config'
+
+const user = (content: unknown, ts = '2026-12-08T01:00:00.000Z') => ({ type: 'user', timestamp: ts, message: { role: 'user', content } })
+const assistant = (id: string, blocks: unknown[], ts = '2026-12-08T01:00:05.000Z') => ({ type: 'assistant', timestamp: ts, message: { id, model: 'm', usage: { input_tokens: 1, output_tokens: 1 }, content: blocks } })
+const toolUse = (id: string, name: string, input: object = {}) => ({ type: 'tool_use', id, name, input })
+const result = (id: string, text: string, isError = false) => user([{ type: 'tool_result', tool_use_id: id, content: text, is_error: isError }])
+
+const session = (id: string, extra: Partial<SessionSummary> = {}): SessionSummary =>
+  ({ id, source: 'code', title: id, scheduledTask: null, repositoryId: null, ...extra }) as SessionSummary
+const emptyFacts = (extra: Partial<SessionFacts> = {}): SessionFacts => ({ usage: {}, toolCounts: {}, bashPrefixes: {}, denied: [], deniedCount: 0, docs: [], skills: {}, mcp: {}, errors: {}, ...extra })
+const promptDoc = (t: string, ts: string) => ({ k: 'prompt' as const, t, ts, c: '' })
+const period = resolvePeriod({ days: 0 }, 30)
+
+describe('slashCommandOf / mcpServerOf', () => {
+  it('組み込みコマンドは除き、スキルやユーザー定義のコマンド名を返す', () => {
+    expect(slashCommandOf('<command-name>/gen-pr-desc</command-name>')).toBe('gen-pr-desc')
+    expect(slashCommandOf('<command-name>/model</command-name>')).toBeNull()
+    expect(slashCommandOf('ふつうの文')).toBeNull()
+  })
+  it('MCP のツール名からサーバー名を取り出す', () => {
+    expect(mcpServerOf('mcp__claude-in-chrome__navigate')).toBe('claude-in-chrome')
+    expect(mcpServerOf('Bash')).toBeNull()
+  })
+})
+
+describe('FactsBuilder: スキル・MCP・エラー', () => {
+  const facts = () => {
+    const b = new FactsBuilder()
+    b.add(user('<command-name>/gen-pr-desc</command-name>'))
+    b.add(user('<command-name>/model</command-name>'))
+    b.add(assistant('a1', [toolUse('s1', 'Skill', { skill: 'fix-sentry', args: 'x' }), toolUse('m1', 'mcp__srv__tool'), toolUse('m2', 'mcp__srv__tool')]))
+    b.add(result('m1', 'boom', true))
+    b.add(result('m2', 'ok'))
+    b.add(assistant('a2', [toolUse('b1', 'Bash', { command: 'pnpm test' }), toolUse('b2', 'Bash', { command: 'pnpm lint' }), toolUse('b3', 'Bash', { command: 'rm x' })], '2026-12-08T01:01:00.000Z'))
+    b.add(result('b1', 'tests failed', true))
+    b.add(result('b2', 'lint failed', true))
+    b.add(result('b3', "The user doesn't want to proceed with this tool use. The tool use was rejected", true))
+    return b.build()
+  }
+  it('スキルとスラッシュコマンドを数え、組み込みコマンドは数えない', () => {
+    expect(facts().skills).toEqual({ 'command:gen-pr-desc': 1, 'skill:fix-sentry': 1 })
+  })
+  it('MCP のサーバーごとに呼び出しとエラーを数える', () => {
+    expect(facts().mcp).toEqual({ srv: { calls: 2, errors: 1 } })
+  })
+  it('エラーは Bash のコマンド（git status・pnpm test のような先頭部分）ごとにまとめ、拒否は別に数える', () => {
+    const e = facts().errors
+    expect(e['Bash: pnpm test']).toMatchObject({ count: 1, denied: false })
+    expect(e['Bash: pnpm lint']).toMatchObject({ count: 1, denied: false })
+    expect(e['Bash: rm|denied']).toMatchObject({ count: 1, denied: true })
+    expect(e['mcp__srv__tool']).toMatchObject({ count: 1, denied: false })
+  })
+})
+
+describe('promptKey / isRegularHour', () => {
+  it('日付・番号・URL・パスを落として同じ依頼を同じキーにする', () => {
+    expect(promptKey('PR 8123 の説明を書いて https://github.com/a/b/pull/8123')).toBe(promptKey('PR 9001 の説明を書いて https://github.com/a/b/pull/9001'))
+    expect(promptKey('/Users/a/x.ts を見て')).toBe(promptKey('/Users/b/y.ts を見て'))
+  })
+  it('最頻の時間帯（前後 1 時間）に 70% 以上あれば、決まった時間帯とみなす', () => {
+    const at = (h: number) => new Date(2026, 11, 8, h, 5).toISOString()
+    expect(isRegularHour([at(9), at(9), at(10), at(9)])).toBe(true)
+    expect(isRegularHour([at(3), at(9), at(15), at(21)])).toBe(false)
+    expect(isRegularHour([])).toBe(false)
+  })
+})
+
+describe('buildRepeatedPrompts', () => {
+  const at = (day: number, h: number) => new Date(2026, 11, day, h, 0).toISOString()
+  it('3 回以上の同じ依頼だけを、回数順に出す。短い入力・スケジュール実行は除く', () => {
+    const set: FactSet = {
+      sessions: [session('a'), session('b'), session('c', { scheduledTask: 'daily' })],
+      facts: new Map([
+        ['a', emptyFacts({ docs: [promptDoc('依存更新の状況を確認して 1', at(1, 9)), promptDoc('依存更新の状況を確認して 2', at(2, 9)), promptDoc('はい', at(2, 10)), promptDoc('はい', at(3, 10)), promptDoc('はい', at(4, 10))] })],
+        ['b', emptyFacts({ docs: [promptDoc('依存更新の状況を確認して 3', at(3, 10)), promptDoc('一度きりの依頼です、よろしく', at(3, 11))] })],
+        ['c', emptyFacts({ docs: [promptDoc('依存更新の状況を確認して 4', at(4, 9)), promptDoc('依存更新の状況を確認して 5', at(5, 9)), promptDoc('依存更新の状況を確認して 6', at(6, 9))] })],
+      ]),
+    }
+    const r = buildRepeatedPrompts(set, period)
+    expect(r).toHaveLength(1)
+    expect(r[0]).toMatchObject({ count: 3, sessions: 2, days: 3, suggestion: 'schedule' })
+  })
+  it('会話の継続で自動的に入る要約の依頼は数えない', () => {
+    const docs = [1, 2, 3].map((d) => promptDoc('This session is being continued from a previous conversation', at(d, 9)))
+    expect(buildRepeatedPrompts({ sessions: [session('a')], facts: new Map([['a', emptyFacts({ docs })]]) }, period)).toEqual([])
+  })
+  it('時間帯がばらばらなら、スキル化の候補にする', () => {
+    const docs = [promptDoc('リリースノートを確認して', at(1, 2)), promptDoc('リリースノートを確認して', at(2, 9)), promptDoc('リリースノートを確認して', at(3, 16))]
+    const r = buildRepeatedPrompts({ sessions: [session('a')], facts: new Map([['a', emptyFacts({ docs })]]) }, period)
+    expect(r[0]).toMatchObject({ suggestion: 'skill' })
+  })
+})
+
+describe('buildSkills / buildFailures / buildMcp / buildInsights', () => {
+  const set: FactSet = {
+    sessions: [session('a'), session('b')],
+    facts: new Map([
+      ['a', emptyFacts({ skills: { 'skill:fix-sentry': 2, 'skill:plug:review': 1 }, mcp: { srv: { calls: 3, errors: 1 } }, errors: { 'Bash: pnpm': { count: 2, sample: 'x', denied: false } } })],
+      ['b', emptyFacts({ skills: { 'skill:fix-sentry': 1 }, mcp: { srv: { calls: 1, errors: 0 } }, errors: { 'Bash: pnpm': { count: 1, sample: 'x', denied: false }, 'Bash: rm|denied': { count: 4, sample: 'no', denied: true } } })],
+    ]),
+  }
+  it('スキルを集計し、定義があるのに使われなかったものを unused に出す（プラグイン名付きも照合）', () => {
+    const { skills, unused } = buildSkills(set, ['fix-sentry', 'review', 'old-skill'])
+    expect(skills.map((s) => [s.name, s.count, s.sessions, s.found])).toEqual([['fix-sentry', 3, 2, true], ['plug:review', 1, 1, true]])
+    expect(unused).toEqual(['old-skill'])
+  })
+  it('同じ名前のスキルとコマンドは 1 行にまとめる', () => {
+    const merged: FactSet = { sessions: [session('a')], facts: new Map([['a', emptyFacts({ skills: { 'skill:gen-pr-desc': 2, 'command:gen-pr-desc': 5 } })]]) }
+    expect(buildSkills(merged, []).skills).toEqual([{ name: 'gen-pr-desc', kind: 'skill', count: 7, sessions: 1, found: false }])
+  })
+  it('エラーと MCP をセッションをまたいで合算する', () => {
+    expect(buildFailures(set).map((f) => [f.key, f.count, f.sessions, f.denied])).toEqual([['Bash: rm', 4, 1, true], ['Bash: pnpm', 3, 2, false]])
+    expect(buildMcp(set)).toEqual([{ server: 'srv', calls: 4, errors: 1, sessions: 2 }])
+  })
+  it('キャッシュに古い形（新しい項目がない）の事実が混ざっても落ちない', () => {
+    const old = { ...emptyFacts(), skills: undefined, mcp: undefined, errors: undefined } as unknown as SessionFacts
+    const r = buildInsights({ sessions: [session('a')], facts: new Map([['a', old]]) }, period, [])
+    expect(r).toMatchObject({ sessions: 1, skills: [], failures: [], mcp: [] })
+  })
+})
+
+describe('diffConfigs', () => {
+  const repo = (id: string, extra: Partial<RepoConfigEntry>): RepoConfigEntry => ({
+    id, name: id, path: `/${id}`, claudeMd: { exists: true, lines: 1 }, skills: [], commands: [], agents: [], mcpServers: [], allowRules: [], hooks: [], ...extra,
+  })
+  it('全員が持つ項目は出さず、一部だけが持つ項目を、持つ側の id つきで出す', () => {
+    const rows = diffConfigs([repo('a', { skills: ['x', 'y'], allowRules: ['Bash(git *)'] }), repo('b', { skills: ['x'], allowRules: ['Bash(git *)'] })])
+    expect(rows).toEqual([{ kind: 'skills', name: 'y', has: ['a'] }])
+  })
+  it('リポジトリが 1 つ以下なら比較しない', () => {
+    expect(diffConfigs([repo('a', { skills: ['x'] })])).toEqual([])
+  })
+})
