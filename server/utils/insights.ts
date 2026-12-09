@@ -1,4 +1,4 @@
-import type { FailureStat, InsightsReport, McpStat, RepeatedPrompt, SkillStat } from '~~/shared/types'
+import type { FailureStat, InsightsReport, McpStat, RepeatedPrompt, SkillStat, UnusedSkill } from '~~/shared/types'
 import type { ResolvedPeriod } from '~~/shared/utils/period'
 import { containsDay, toDay } from '~~/shared/utils/period'
 import type { FactSet } from './analysis'
@@ -74,15 +74,23 @@ export function buildRepeatedPrompts(set: FactSet, period: ResolvedPeriod): Repe
       examples: [...new Set(g.texts)].slice(0, 3),
     })
   }
-  return result.sort((a, b) => b.count - a.count || b.lastTs.localeCompare(a.lastTs)).slice(0, 30)
+  return result.sort((a, b) => b.count - a.count || b.lastTs.localeCompare(a.lastTs))
+}
+
+/** このマシンに定義があるスキル・コマンド */
+export interface InstalledSkill {
+  name: string
+  kind: 'skill' | 'command'
+  /** `~/.claude`（ユーザー共通）またはリポジトリ名 */
+  origin: string
 }
 
 /** `plugin:skill` のようにプラグイン名が付いた呼び出しでも、定義済みの名前と照合できるようにする */
 const bare = (name: string) => name.split(':').at(-1)!
 
-export function buildSkills(set: FactSet, installed: string[]): { skills: SkillStat[]; unused: string[] } {
+export function buildSkills(set: FactSet, installed: InstalledSkill[]): { skills: SkillStat[]; unused: UnusedSkill[] } {
   const stats = new Map<string, SkillStat>()
-  const known = new Set(installed.flatMap((n) => [n, bare(n)]))
+  const known = new Set(installed.flatMap((i) => [i.name, bare(i.name)]))
   for (const s of set.sessions) {
     const facts = set.facts.get(s.id)
     if (!facts) continue
@@ -101,7 +109,16 @@ export function buildSkills(set: FactSet, installed: string[]): { skills: SkillS
   }
   const skills = [...stats.values()].sort((a, b) => b.count - a.count)
   const used = new Set(skills.flatMap((s) => [s.name, bare(s.name)]))
-  const unused = [...new Set(installed)].filter((n) => !used.has(n) && !used.has(bare(n))).sort()
+  // 同じ名前の定義は、置き場所だけを足して 1 行にまとめる
+  const unusedByName = new Map<string, UnusedSkill>()
+  for (const i of installed) {
+    if (used.has(i.name) || used.has(bare(i.name))) continue
+    const e = unusedByName.get(i.name) ?? { name: i.name, kind: i.kind, origins: [] }
+    if (i.kind === 'skill') e.kind = 'skill'
+    if (!e.origins.includes(i.origin)) e.origins.push(i.origin)
+    unusedByName.set(i.name, e)
+  }
+  const unused = [...unusedByName.values()].sort((a, b) => a.name.localeCompare(b.name))
   return { skills, unused }
 }
 
@@ -113,7 +130,8 @@ export function buildFailures(set: FactSet): FailureStat[] {
     for (const [raw, e] of Object.entries(facts.errors ?? {})) {
       const key = raw.replace(/\|denied$/, '')
       const id = `${key}|${e.denied}`
-      const cur = stats.get(id) ?? { key, count: 0, sessions: 0, sample: e.sample, denied: e.denied, ids: new Set<string>() }
+      const category = key.startsWith('mcp__') ? 'mcp' : key.startsWith('Bash: ') ? 'bash' : 'other'
+      const cur = stats.get(id) ?? { key, count: 0, sessions: 0, sample: e.sample, denied: e.denied, category, ids: new Set<string>() }
       cur.count += e.count
       cur.ids.add(s.id)
       stats.set(id, cur)
@@ -122,7 +140,6 @@ export function buildFailures(set: FactSet): FailureStat[] {
   return [...stats.values()]
     .map(({ ids, ...rest }) => ({ ...rest, sessions: ids.size }))
     .sort((a, b) => b.count - a.count)
-    .slice(0, 30)
 }
 
 export function buildMcp(set: FactSet): McpStat[] {
@@ -141,7 +158,7 @@ export function buildMcp(set: FactSet): McpStat[] {
   return [...stats.values()].sort((a, b) => b.calls - a.calls)
 }
 
-export function buildInsights(set: FactSet, period: ResolvedPeriod, installed: string[]): InsightsReport {
+export function buildInsights(set: FactSet, period: ResolvedPeriod, installed: InstalledSkill[]): InsightsReport {
   const { skills, unused } = buildSkills(set, installed)
   return {
     days: period.days,

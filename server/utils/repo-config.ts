@@ -2,7 +2,11 @@ import { readdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { ConfigDiffRow, RepoConfigEntry, RepoConfigReport, Repository } from '~~/shared/types'
+import type { InstalledSkill } from './insights'
 import { claudeDir } from './paths'
+
+/** ユーザー共通の定義の置き場所の表示名 */
+export const USER_ORIGIN = '~/.claude'
 
 const listDir = async (dir: string): Promise<string[]> => {
   try {
@@ -99,8 +103,16 @@ export async function buildRepoConfig(repositories: Repository[]): Promise<RepoC
   return { repositories: entries, user, diffs: diffConfigs(entries) }
 }
 
-/** スキル・コマンドの定義名（ユーザー共通 + 登録リポジトリ）。使われなかったものを見つけるための一覧 */
-export async function installedSkillNames(repositories: Repository[]): Promise<string[]> {
+/** スキル・コマンドの定義（ユーザー共通 + 登録リポジトリ）。使われなかったものを見つけるための一覧 */
+export async function installedSkills(repositories: Repository[]): Promise<InstalledSkill[]> {
   const report = await buildRepoConfig(repositories)
-  return [...new Set([...report.user.skills, ...report.user.commands, ...report.repositories.flatMap((r) => [...r.skills, ...r.commands])])]
+  const result: InstalledSkill[] = [
+    ...report.user.skills.map((name) => ({ name, kind: 'skill' as const, origin: USER_ORIGIN })),
+    ...report.user.commands.map((name) => ({ name, kind: 'command' as const, origin: USER_ORIGIN })),
+  ]
+  for (const r of report.repositories) {
+    for (const name of r.skills) result.push({ name, kind: 'skill', origin: r.name })
+    for (const name of r.commands) result.push({ name, kind: 'command', origin: r.name })
+  }
+  return result
 }

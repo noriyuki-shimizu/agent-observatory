@@ -382,6 +382,16 @@ export interface FailureStat {
   sample: string
   /** 許可されなかった（拒否）呼び出しか */
   denied: boolean
+  /** mcp: MCP サーバーのツール / bash: Bash のコマンド / other: それ以外の組み込みツール */
+  category: 'mcp' | 'bash' | 'other'
+}
+
+/** 定義はあるが、期間内に使われなかったスキル・コマンド */
+export interface UnusedSkill {
+  name: string
+  kind: 'skill' | 'command'
+  /** 定義がある場所。`~/.claude`（ユーザー共通）またはリポジトリ名 */
+  origins: string[]
 }
 
 export interface McpStat {
@@ -401,7 +411,7 @@ export interface InsightsReport {
   repeatedPrompts: RepeatedPrompt[]
   skills: SkillStat[]
   /** 定義はあるが、期間内に一度も使われなかったスキル・コマンド */
-  unusedSkills: string[]
+  unusedSkills: UnusedSkill[]
   failures: FailureStat[]
   mcp: McpStat[]
 }

@@ -86,6 +86,10 @@ describe('buildRepeatedPrompts', () => {
     expect(r).toHaveLength(1)
     expect(r[0]).toMatchObject({ count: 3, sessions: 2, days: 3, suggestion: 'schedule' })
   })
+  it('件数に上限をかけず、すべて返す', () => {
+    const docs = Array.from({ length: 40 }, (_, i) => String.fromCharCode(0x3042 + i).repeat(10)).flatMap((t) => [1, 2, 3].map((d) => promptDoc(t, at(d, 9))))
+    expect(buildRepeatedPrompts({ sessions: [session('a')], facts: new Map([['a', emptyFacts({ docs })]]) }, period)).toHaveLength(40)
+  })
   it('会話の継続で自動的に入る要約の依頼は数えない', () => {
     const docs = [1, 2, 3].map((d) => promptDoc('This session is being continued from a previous conversation', at(d, 9)))
     expect(buildRepeatedPrompts({ sessions: [session('a')], facts: new Map([['a', emptyFacts({ docs })]]) }, period)).toEqual([])
@@ -106,17 +110,22 @@ describe('buildSkills / buildFailures / buildMcp / buildInsights', () => {
     ]),
   }
   it('スキルを集計し、定義があるのに使われなかったものを unused に出す（プラグイン名付きも照合）', () => {
-    const { skills, unused } = buildSkills(set, ['fix-sentry', 'review', 'old-skill'])
+    const inst = (name: string, origin = '~/.claude', kind: 'skill' | 'command' = 'skill') => ({ name, kind, origin })
+    const { skills, unused } = buildSkills(set, [inst('fix-sentry'), inst('review'), inst('old-skill'), inst('old-skill', 'repo-a'), inst('old-cmd', '~/.claude', 'command')])
     expect(skills.map((s) => [s.name, s.count, s.sessions, s.found])).toEqual([['fix-sentry', 3, 2, true], ['plug:review', 1, 1, true]])
-    expect(unused).toEqual(['old-skill'])
+    expect(unused).toEqual([{ name: 'old-cmd', kind: 'command', origins: ['~/.claude'] }, { name: 'old-skill', kind: 'skill', origins: ['~/.claude', 'repo-a'] }])
   })
   it('同じ名前のスキルとコマンドは 1 行にまとめる', () => {
     const merged: FactSet = { sessions: [session('a')], facts: new Map([['a', emptyFacts({ skills: { 'skill:gen-pr-desc': 2, 'command:gen-pr-desc': 5 } })]]) }
     expect(buildSkills(merged, []).skills).toEqual([{ name: 'gen-pr-desc', kind: 'skill', count: 7, sessions: 1, found: false }])
   })
   it('エラーと MCP をセッションをまたいで合算する', () => {
-    expect(buildFailures(set).map((f) => [f.key, f.count, f.sessions, f.denied])).toEqual([['Bash: rm', 4, 1, true], ['Bash: pnpm', 3, 2, false]])
+    expect(buildFailures(set).map((f) => [f.key, f.count, f.sessions, f.denied, f.category])).toEqual([['Bash: rm', 4, 1, true, 'bash'], ['Bash: pnpm', 3, 2, false, 'bash']])
     expect(buildMcp(set)).toEqual([{ server: 'srv', calls: 4, errors: 1, sessions: 2 }])
+  })
+  it('エラーの種別（MCP・Bash・それ以外）を付ける', () => {
+    const f = buildFailures({ sessions: [session('a')], facts: new Map([['a', emptyFacts({ errors: { mcp__srv__tool: { count: 1, sample: '', denied: false }, Read: { count: 1, sample: '', denied: false } } })]]) })
+    expect(Object.fromEntries(f.map((x) => [x.key, x.category]))).toEqual({ mcp__srv__tool: 'mcp', Read: 'other' })
   })
   it('キャッシュに古い形（新しい項目がない）の事実が混ざっても落ちない', () => {
     const old = { ...emptyFacts(), skills: undefined, mcp: undefined, errors: undefined } as unknown as SessionFacts

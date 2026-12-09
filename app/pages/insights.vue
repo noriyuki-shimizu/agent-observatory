@@ -12,6 +12,48 @@ async function copy(text: string) {
   copied.value = text
   setTimeout(() => (copied.value = ''), 1500)
 }
+const includes = (text: string, q: string) => text.toLowerCase().includes(q.trim().toLowerCase())
+
+// 繰り返している依頼
+const repeatQuery = ref('')
+const repeatKind = ref<'all' | 'schedule' | 'skill'>('all')
+const repeatSort = ref<'count' | 'last' | 'days'>('count')
+const repeats = computed(() => {
+  const rows = (data.value?.repeatedPrompts ?? []).filter(
+    (r) => (repeatKind.value === 'all' || r.suggestion === repeatKind.value) && (!repeatQuery.value.trim() || r.examples.some((e) => includes(e, repeatQuery.value))),
+  )
+  const by = { count: (a: number, b: number) => b - a, last: (a: string, b: string) => b.localeCompare(a), days: (a: number, b: number) => b - a }
+  return [...rows].sort((a, b) =>
+    repeatSort.value === 'last' ? by.last(a.lastTs, b.lastTs) : repeatSort.value === 'days' ? by.days(a.days, b.days) : by.count(a.count, b.count),
+  )
+})
+
+// 使われなかったスキル・コマンド
+const unusedQuery = ref('')
+const unusedOrigin = ref('all')
+const unusedKind = ref<'all' | 'skill' | 'command'>('all')
+const unusedOrigins = computed(() => [...new Set((data.value?.unusedSkills ?? []).flatMap((u) => u.origins))].sort())
+const unused = computed(() =>
+  (data.value?.unusedSkills ?? []).filter(
+    (u) => (unusedKind.value === 'all' || u.kind === unusedKind.value) && (unusedOrigin.value === 'all' || u.origins.includes(unusedOrigin.value)) && (!unusedQuery.value.trim() || includes(u.name, unusedQuery.value)),
+  ),
+)
+
+// エラーが出た場所
+const failQuery = ref('')
+const failType = ref<'all' | 'error' | 'denied'>('all')
+const failCategory = ref<'all' | 'mcp' | 'bash' | 'other'>('all')
+const failSort = ref<'count' | 'sessions'>('count')
+const failures = computed(() =>
+  (data.value?.failures ?? [])
+    .filter(
+      (f) =>
+        (failType.value === 'all' || (failType.value === 'denied') === f.denied) &&
+        (failCategory.value === 'all' || f.category === failCategory.value) &&
+        (!failQuery.value.trim() || includes(f.key, failQuery.value) || includes(f.sample, failQuery.value)),
+    )
+    .sort((a, b) => (failSort.value === 'sessions' ? b.sessions - a.sessions || b.count - a.count : b.count - a.count)),
+)
 const errorRate = (calls: number, errors: number) => (calls ? `${Math.round((errors / calls) * 100)}%` : '-')
 </script>
 
@@ -42,24 +84,41 @@ const errorRate = (calls: number, errors: number) => (calls ? `${Math.round((err
         <h2>繰り返している依頼（スキル・スケジュールの候補）</h2>
         <p class="sub">書き出しが似た依頼を、日付・番号・URL・パスを無視して同じものとして数えます（3 回以上、スケジュール実行は除く）。判定は目安です。</p>
         <p v-if="!data.repeatedPrompts.length" class="empty">繰り返している依頼は見つかりませんでした。</p>
-        <table v-else class="table">
-          <thead><tr><th>依頼の例</th><th class="num">回数</th><th class="num">日数</th><th>候補</th><th /></tr></thead>
-          <tbody>
-            <tr v-for="r in data.repeatedPrompts" :key="r.sample">
-              <td>
-                <div class="cell-title">{{ r.sample }}</div>
-                <div v-for="e in r.examples.slice(1)" :key="e" class="cell-sub">{{ e }}</div>
-              </td>
-              <td class="num">{{ r.count }}</td>
-              <td class="num">{{ r.days }}</td>
-              <td>
-                <span class="chip" :class="r.suggestion === 'schedule' ? 'chip--accent' : 'chip--ok'">{{ r.suggestion === 'schedule' ? 'スケジュール化' : 'スキル化' }}</span>
-                <div class="cell-sub">{{ r.suggestion === 'schedule' ? '決まった時間帯に繰り返している' : '時間は決まっていない' }}</div>
-              </td>
-              <td class="nowrap"><button type="button" class="nowrap" @click="copy(r.sample)">{{ copied === r.sample ? 'コピーしました' : '依頼をコピー' }}</button></td>
-            </tr>
-          </tbody>
-        </table>
+        <template v-else>
+          <div class="toolbar">
+            <input v-model="repeatQuery" type="search" aria-label="依頼を検索" placeholder="依頼を検索" />
+            <select v-model="repeatKind" aria-label="候補の種類">
+              <option value="all">候補: すべて</option>
+              <option value="schedule">スケジュール化</option>
+              <option value="skill">スキル化</option>
+            </select>
+            <select v-model="repeatSort" aria-label="並べ替え">
+              <option value="count">回数が多い順</option>
+              <option value="days">日数が多い順</option>
+              <option value="last">新しい順</option>
+            </select>
+          </div>
+          <p class="sub" role="status">{{ repeats.length }} / {{ data.repeatedPrompts.length }} 件</p>
+          <p v-if="!repeats.length" class="empty">条件に合う依頼はありません。</p>
+          <table v-else class="table">
+            <thead><tr><th>依頼の例</th><th class="num">回数</th><th class="num">日数</th><th>候補</th><th /></tr></thead>
+            <tbody>
+              <tr v-for="r in repeats" :key="r.sample">
+                <td>
+                  <div class="cell-title">{{ r.sample }}</div>
+                  <div v-for="e in r.examples.slice(1)" :key="e" class="cell-sub">{{ e }}</div>
+                </td>
+                <td class="num">{{ r.count }}</td>
+                <td class="num">{{ r.days }}</td>
+                <td>
+                  <span class="chip" :class="r.suggestion === 'schedule' ? 'chip--accent' : 'chip--ok'">{{ r.suggestion === 'schedule' ? 'スケジュール化' : 'スキル化' }}</span>
+                  <div class="cell-sub">{{ r.suggestion === 'schedule' ? '決まった時間帯に繰り返している' : '時間は決まっていない' }}</div>
+                </td>
+                <td class="nowrap"><button type="button" class="nowrap" @click="copy(r.sample)">{{ copied === r.sample ? 'コピーしました' : '依頼をコピー' }}</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </template>
       </section>
 
       <section class="card">
@@ -80,25 +139,72 @@ const errorRate = (calls: number, errors: number) => (calls ? `${Math.round((err
         <h2 class="subhead">期間内に一度も使われなかったもの</h2>
         <p class="sub">ユーザー共通（~/.claude）と登録リポジトリの定義が対象です。プラグインが持つスキルは含みません。</p>
         <p v-if="!data.unusedSkills.length" class="empty">ありません。</p>
-        <p v-else><span v-for="n in data.unusedSkills" :key="n" class="chip">{{ n }}</span></p>
+        <template v-else>
+          <div class="toolbar">
+            <input v-model="unusedQuery" type="search" aria-label="名前を検索" placeholder="名前を検索" />
+            <select v-model="unusedOrigin" aria-label="定義の場所">
+              <option value="all">場所: すべて</option>
+              <option v-for="o in unusedOrigins" :key="o" :value="o">{{ o === '~/.claude' ? 'ユーザー共通（~/.claude）' : o }}</option>
+            </select>
+            <select v-model="unusedKind" aria-label="種類">
+              <option value="all">種類: すべて</option>
+              <option value="skill">スキル</option>
+              <option value="command">コマンド</option>
+            </select>
+          </div>
+          <p class="sub" role="status">{{ unused.length }} / {{ data.unusedSkills.length }} 件</p>
+          <p v-if="!unused.length" class="empty">条件に合うものはありません。</p>
+          <table v-else class="table">
+            <thead><tr><th>名前</th><th>種類</th><th>定義の場所</th></tr></thead>
+            <tbody>
+              <tr v-for="u in unused" :key="u.name">
+                <td class="cell-title">{{ u.name }}</td>
+                <td>{{ u.kind === 'skill' ? 'スキル' : 'コマンド' }}</td>
+                <td><span v-for="o in u.origins" :key="o" class="chip">{{ o === '~/.claude' ? 'ユーザー共通' : o }}</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </template>
       </section>
 
       <section class="card">
         <h2>エラーが多い場所</h2>
         <p class="sub">ツールの実行がエラーや拒否になった回数です（Bash はコマンドの先頭ごと）。許可ルールや CLAUDE.md を直す手がかりになります。</p>
         <p v-if="!data.failures.length" class="empty">エラーはありません。</p>
-        <table v-else class="table">
-          <thead><tr><th>場所</th><th>種類</th><th class="num">回数</th><th class="num">セッション</th><th>エラーの例</th></tr></thead>
-          <tbody>
-            <tr v-for="f in data.failures" :key="`${f.key}:${f.denied}`">
-              <td class="cell-title">{{ f.key }}</td>
-              <td><span class="chip" :class="f.denied ? 'chip--warn' : 'chip--err'">{{ f.denied ? '拒否' : 'エラー' }}</span></td>
-              <td class="num">{{ f.count }}</td>
-              <td class="num">{{ f.sessions }}</td>
-              <td class="cell-sub">{{ f.sample }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <template v-else>
+          <div class="toolbar">
+            <input v-model="failQuery" type="search" aria-label="場所・エラーを検索" placeholder="場所・エラーを検索" />
+            <select v-model="failType" aria-label="種類">
+              <option value="all">種類: すべて</option>
+              <option value="error">エラー</option>
+              <option value="denied">拒否</option>
+            </select>
+            <select v-model="failCategory" aria-label="対象">
+              <option value="all">対象: すべて</option>
+              <option value="mcp">MCP</option>
+              <option value="bash">Bash</option>
+              <option value="other">その他のツール</option>
+            </select>
+            <select v-model="failSort" aria-label="並べ替え">
+              <option value="count">回数が多い順</option>
+              <option value="sessions">セッションが多い順</option>
+            </select>
+          </div>
+          <p class="sub" role="status">{{ failures.length }} / {{ data.failures.length }} 件</p>
+          <p v-if="!failures.length" class="empty">条件に合うものはありません。</p>
+          <table v-else class="table">
+            <thead><tr><th>場所</th><th>種類</th><th class="num">回数</th><th class="num">セッション</th><th>エラーの例</th></tr></thead>
+            <tbody>
+              <tr v-for="f in failures" :key="`${f.key}:${f.denied}`">
+                <td class="cell-title">{{ f.key }}</td>
+                <td><span class="chip" :class="f.denied ? 'chip--warn' : 'chip--err'">{{ f.denied ? '拒否' : 'エラー' }}</span></td>
+                <td class="num">{{ f.count }}</td>
+                <td class="num">{{ f.sessions }}</td>
+                <td class="cell-sub">{{ f.sample }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </template>
       </section>
 
       <section class="card">
