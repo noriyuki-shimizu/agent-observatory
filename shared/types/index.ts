@@ -449,3 +449,33 @@ export interface RepoConfigReport {
   /** 一部のリポジトリにしかない項目（全部が持つものは出さない） */
   diffs: ConfigDiffRow[]
 }
+
+// ---- 共有候補（うまくいったセッション）----
+
+export interface ShareCandidate {
+  id: string
+  title: string
+  firstPrompt: string
+  cwd: string
+  startedAt: string
+  durationMin: number
+  /** 0〜100。高いほど「手順の見本として共有する価値がありそう」 */
+  score: number
+  /** 点数の根拠（画面にそのまま出す） */
+  reasons: string[]
+  toolCalls: number
+  errorRate: number
+  denied: number
+  prUrls: string[]
+  commits: number
+  skills: string[]
+}
+
+export interface ShareCandidatesReport {
+  days: number
+  from: string
+  to: string
+  /** 対象にしたセッション数（対話・Code のみ） */
+  sessions: number
+  candidates: ShareCandidate[]
+}

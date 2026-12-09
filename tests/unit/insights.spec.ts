@@ -4,6 +4,7 @@ import { resolvePeriod } from '~~/shared/utils/period'
 import type { FactSet } from '../../server/utils/analysis'
 import { FactsBuilder, mcpServerOf, slashCommandOf, type SessionFacts } from '../../server/utils/facts'
 import { buildFailures, buildInsights, buildMcp, buildRepeatedPrompts, buildSkills, isRegularHour, promptKey } from '../../server/utils/insights'
+import { buildShareCandidates } from '../../server/utils/share-candidates'
 import { describeMcpServer, diffConfigs, parseDescription } from '../../server/utils/repo-config'
 
 const user = (content: unknown, ts = '2026-12-08T01:00:00.000Z') => ({ type: 'user', timestamp: ts, message: { role: 'user', content } })
@@ -172,5 +173,48 @@ describe('describeMcpServer', () => {
     expect(describeMcpServer({ url: 'https://example.com/mcp?token=SECRET', type: 'http' })).toBe('http で接続（example.com）')
     expect(describeMcpServer({ command: '/usr/bin/npx', args: ['--key', 'SECRET'], env: { K: 'SECRET' } })).toBe('ローカルで起動（npx）')
     expect(describeMcpServer({})).toBe('')
+  })
+})
+
+describe('buildShareCandidates', () => {
+  const doc = (k: 'pr' | 'commit', t: string) => ({ k, t, ts: '2026-12-08T01:00:00.000Z', c: '' })
+  const facts = (extra: Partial<SessionFacts>) => emptyFacts({ toolCounts: { Bash: 20 }, ...extra })
+  const run = (entries: [SessionSummary, SessionFacts][]) => buildShareCandidates({ sessions: entries.map((e) => e[0]), facts: new Map(entries.map(([s, f]) => [s.id, f])) }, period)
+
+  it('PR まで到達し、エラー・拒否がなく、スキルを使ったセッションが最上位になる', () => {
+    const r = run([
+      [session('commit-only', { startedAt: '2026-12-08T01:00:00.000Z', endedAt: '2026-12-08T01:30:00.000Z' }), facts({ docs: [doc('commit', 'abc fix')] })],
+      [session('best', { startedAt: '2026-12-08T02:00:00.000Z', endedAt: '2026-12-08T02:40:00.000Z' }), facts({ docs: [doc('pr', 'https://github.com/o/r/pull/1')], skills: { 'skill:gen-pr-desc': 1 } })],
+      [session('noisy', { startedAt: '2026-12-08T03:00:00.000Z', endedAt: '2026-12-08T03:10:00.000Z' }), facts({ docs: [doc('pr', 'https://github.com/o/r/pull/2')], errors: { Read: { count: 10, sample: '', denied: false } }, deniedCount: 5 })],
+    ])
+    expect(r.candidates.map((c) => c.id)).toEqual(['best', 'commit-only', 'noisy'])
+    expect(r.candidates[0]).toMatchObject({ score: 100, durationMin: 40, skills: ['gen-pr-desc'] })
+    expect(r.candidates[0]!.reasons).toEqual(['PR まで到達（1 件）', 'エラーなし', '拒否なし', 'スキルを使用（gen-pr-desc）', '短くまとまっている'])
+    // エラーと拒否だらけの PR（60 点）より、エラーのないコミット止まり（65 点）を上にする
+    expect(r.candidates.map((c) => c.score)).toEqual([100, 65, 60])
+  })
+  it('スケジュール実行・Chat・ツール呼び出しが少ない・PR もコミットもないものは除く', () => {
+    const pr = [doc('pr', 'https://github.com/o/r/pull/3')]
+    const r = run([
+      [session('scheduled', { scheduledTask: 't' }), facts({ docs: pr })],
+      [session('chat', { source: 'chat' }), facts({ docs: pr })],
+      [session('tiny'), facts({ docs: pr, toolCounts: { Bash: 2 } })],
+      [session('no-output'), facts({})],
+    ])
+    expect(r.candidates).toEqual([])
+    expect(r.sessions).toBe(2)
+  })
+  it('何日も続いた・ツール呼び出しが非常に多いセッションは、点数を下げる', () => {
+    const pr = [doc('pr', 'https://github.com/o/r/pull/5')]
+    const r = run([
+      [session('long', { startedAt: '2026-12-01T00:00:00.000Z', endedAt: '2026-12-08T00:00:00.000Z' }), facts({ docs: pr })],
+      [session('huge', { startedAt: '2026-12-08T00:00:00.000Z', endedAt: '2026-12-08T05:00:00.000Z' }), facts({ docs: pr, toolCounts: { Bash: 900 } })],
+    ])
+    expect(r.candidates.map((c) => [c.id, c.score])).toEqual([['huge', 60], ['long', 60]])
+    expect(r.candidates.every((c) => c.reasons.at(-1)!.includes('長く続いた'))).toBe(true)
+  })
+  it('古い形の事実（errors・skills がない）でも落ちない', () => {
+    const old = { ...facts({ docs: [doc('pr', 'https://github.com/o/r/pull/4')] }), errors: undefined, skills: undefined } as unknown as SessionFacts
+    expect(run([[session('old'), old]]).candidates[0]).toMatchObject({ score: 90 })
   })
 })

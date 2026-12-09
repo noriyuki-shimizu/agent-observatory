@@ -179,3 +179,9 @@ details > summary::-webkit-details-marker { display: none; }
 .subhead { margin-top: 18px; }
 .rules { margin-top: 14px; }
 .rules > summary { cursor: pointer; color: var(--accent); margin-bottom: 8px; }
+
+/* 共有候補 */
+.candidate__head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+.candidate__score { text-align: right; white-space: nowrap; }
+.candidate__prompt { margin: 8px 0 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.candidate__reasons { margin: 8px 0 0; }
