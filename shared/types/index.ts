@@ -429,11 +429,15 @@ export interface RepoConfigEntry {
   mcpServers: string[]
   allowRules: string[]
   hooks: string[]
+  /** 役割の説明。キーは `種類:名前`（例: `skills:fix-sentry`） */
+  descriptions: Record<string, string>
 }
 
 export interface ConfigDiffRow {
   kind: 'skills' | 'commands' | 'agents' | 'mcpServers' | 'allowRules' | 'hooks'
   name: string
+  /** 役割の説明（定義ファイルの description など。なければ空） */
+  description: string
   /** 持っているリポジトリの id */
   has: string[]
 }

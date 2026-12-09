@@ -4,7 +4,7 @@ import { resolvePeriod } from '~~/shared/utils/period'
 import type { FactSet } from '../../server/utils/analysis'
 import { FactsBuilder, mcpServerOf, slashCommandOf, type SessionFacts } from '../../server/utils/facts'
 import { buildFailures, buildInsights, buildMcp, buildRepeatedPrompts, buildSkills, isRegularHour, promptKey } from '../../server/utils/insights'
-import { diffConfigs } from '../../server/utils/repo-config'
+import { describeMcpServer, diffConfigs, parseDescription } from '../../server/utils/repo-config'
 
 const user = (content: unknown, ts = '2026-12-08T01:00:00.000Z') => ({ type: 'user', timestamp: ts, message: { role: 'user', content } })
 const assistant = (id: string, blocks: unknown[], ts = '2026-12-08T01:00:05.000Z') => ({ type: 'assistant', timestamp: ts, message: { id, model: 'm', usage: { input_tokens: 1, output_tokens: 1 }, content: blocks } })
@@ -136,13 +136,41 @@ describe('buildSkills / buildFailures / buildMcp / buildInsights', () => {
 
 describe('diffConfigs', () => {
   const repo = (id: string, extra: Partial<RepoConfigEntry>): RepoConfigEntry => ({
-    id, name: id, path: `/${id}`, claudeMd: { exists: true, lines: 1 }, skills: [], commands: [], agents: [], mcpServers: [], allowRules: [], hooks: [], ...extra,
+    id, name: id, path: `/${id}`, claudeMd: { exists: true, lines: 1 }, skills: [], commands: [], agents: [], mcpServers: [], allowRules: [], hooks: [], descriptions: {}, ...extra,
   })
   it('全員が持つ項目は出さず、一部だけが持つ項目を、持つ側の id つきで出す', () => {
     const rows = diffConfigs([repo('a', { skills: ['x', 'y'], allowRules: ['Bash(git *)'] }), repo('b', { skills: ['x'], allowRules: ['Bash(git *)'] })])
-    expect(rows).toEqual([{ kind: 'skills', name: 'y', has: ['a'] }])
+    expect(rows).toEqual([{ kind: 'skills', name: 'y', description: '', has: ['a'] }])
+  })
+  it('持っている側の定義にある説明を付ける', () => {
+    const rows = diffConfigs([repo('a', { skills: ['y'], descriptions: { 'skills:y': '役割です' } }), repo('b', {})])
+    expect(rows[0]).toMatchObject({ name: 'y', description: '役割です' })
   })
   it('リポジトリが 1 つ以下なら比較しない', () => {
     expect(diffConfigs([repo('a', { skills: ['x'] })])).toEqual([])
+  })
+})
+
+describe('parseDescription', () => {
+  it('frontmatter の description を読む（引用符・複数行の > も）', () => {
+    expect(parseDescription('---\nname: a\ndescription: PR を書く\n---\n本文')).toBe('PR を書く')
+    expect(parseDescription('---\ndescription: "引用符つき"\n---\n')).toBe('引用符つき')
+    expect(parseDescription('---\nname: a\ndescription: >\n  一行目\n  二行目\nallowed-tools: x\n---\n')).toBe('一行目 二行目')
+  })
+  it('description がなければ、見出しを除いた本文の最初の文章を使う', () => {
+    expect(parseDescription('# 見出し\n\nコミットを作る\n詳細')).toBe('コミットを作る')
+    expect(parseDescription('---\nallowed-tools: x\n---\n# T\n本文です')).toBe('本文です')
+    expect(parseDescription('')).toBe('')
+  })
+  it('長い説明は切り詰める', () => {
+    expect(parseDescription(`---\ndescription: ${'あ'.repeat(500)}\n---\n`).length).toBeLessThanOrEqual(170)
+  })
+})
+
+describe('describeMcpServer', () => {
+  it('種類とホスト・コマンド名だけを示し、引数・URL のクエリ・環境変数は含めない', () => {
+    expect(describeMcpServer({ url: 'https://example.com/mcp?token=SECRET', type: 'http' })).toBe('http で接続（example.com）')
+    expect(describeMcpServer({ command: '/usr/bin/npx', args: ['--key', 'SECRET'], env: { K: 'SECRET' } })).toBe('ローカルで起動（npx）')
+    expect(describeMcpServer({})).toBe('')
   })
 })

@@ -11,8 +11,11 @@ const kindLabel: Record<ConfigDiffRow['kind'], string> = {
   allowRules: '許可ルール',
   hooks: 'フック',
 }
-const mainDiffs = computed(() => data.value?.diffs.filter((d) => d.kind !== 'allowRules') ?? [])
-const ruleDiffs = computed(() => data.value?.diffs.filter((d) => d.kind === 'allowRules') ?? [])
+// リポジトリでの絞り込み（そのリポジトリが持っているものだけ）
+const repoFilter = ref('all')
+const filtered = computed(() => (data.value?.diffs ?? []).filter((d) => repoFilter.value === 'all' || d.has.includes(repoFilter.value)))
+const mainDiffs = computed(() => filtered.value.filter((d) => d.kind !== 'allowRules'))
+const ruleDiffs = computed(() => filtered.value.filter((d) => d.kind === 'allowRules'))
 const count = (n: number) => (n ? String(n) : '-')
 </script>
 
@@ -57,13 +60,21 @@ const count = (n: number) => (n ? String(n) : '-')
           <p v-if="data.repositories.length < 2" class="empty">比較するにはリポジトリが 2 つ以上必要です。</p>
           <p v-else-if="!data.diffs.length" class="empty">ずれはありません。</p>
           <template v-else>
-            <p v-if="!mainDiffs.length" class="empty">スキル・コマンド・エージェント・MCP・フックにずれはありません。</p>
+            <div class="toolbar">
+              <select v-model="repoFilter" aria-label="リポジトリ">
+                <option value="all">リポジトリ: すべて</option>
+                <option v-for="r in data.repositories" :key="r.id" :value="r.id">{{ r.name }}</option>
+              </select>
+            </div>
+            <p class="sub" role="status">{{ filtered.length }} / {{ data.diffs.length }} 件（許可ルールを含む）</p>
+            <p v-if="!mainDiffs.length" class="empty">条件に合うスキル・コマンド・エージェント・MCP・フックはありません。</p>
             <table v-else class="table">
-              <thead><tr><th>種類</th><th>名前</th><th>持っているリポジトリ</th></tr></thead>
+              <thead><tr><th>種類</th><th>名前</th><th>役割</th><th>持っているリポジトリ</th></tr></thead>
               <tbody>
                 <tr v-for="d in mainDiffs" :key="`${d.kind}:${d.name}`">
                   <td class="nowrap">{{ kindLabel[d.kind] }}</td>
-                  <td class="cell-title">{{ d.name }}</td>
+                  <td class="cell-title nowrap">{{ d.name }}</td>
+                  <td class="cell-sub">{{ d.description || '説明なし' }}</td>
                   <td><span v-for="id in d.has" :key="id" class="chip chip--accent">{{ data.repositories.find((r) => r.id === id)?.name }}</span></td>
                 </tr>
               </tbody>
