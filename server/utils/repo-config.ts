@@ -1,7 +1,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { ConfigDiffRow, RepoConfigEntry, RepoConfigReport, Repository } from '~~/shared/types'
+import type { ConfigDiffRow, DenyRuleSet, RepoConfigEntry, RepoConfigReport, Repository } from '~~/shared/types'
 import type { InstalledSkill } from './insights'
 import { claudeDir } from './paths'
 import { safeText } from './redact'
@@ -104,6 +104,7 @@ const HOOK_EVENTS: Record<string, string> = {
 }
 
 const allowOf = (settings: any): string[] => (Array.isArray(settings?.permissions?.allow) ? settings.permissions.allow.filter((r: unknown): r is string => typeof r === 'string') : [])
+const denyOf = (settings: any): string[] => (Array.isArray(settings?.permissions?.deny) ? settings.permissions.deny.filter((r: unknown): r is string => typeof r === 'string') : [])
 const hooksOf = (settings: any): string[] => (settings?.hooks && typeof settings.hooks === 'object' ? Object.keys(settings.hooks) : [])
 
 async function claudeMd(path: string): Promise<RepoConfigEntry['claudeMd']> {
@@ -185,6 +186,17 @@ export async function installedSkills(repositories: Repository[]): Promise<Insta
   for (const r of report.repositories) {
     for (const name of r.skills) result.push({ name, kind: 'skill', origin: r.name })
     for (const name of r.commands) result.push({ name, kind: 'command', origin: r.name })
+  }
+  return result
+}
+
+/** 拒否ルール（permissions.deny）を、ユーザー共通と登録リポジトリごとに読む。ルールがない場所も返す（「ない」ことが分かるように） */
+export async function readDenyRules(repositories: Repository[]): Promise<DenyRuleSet[]> {
+  const user = await Promise.all([readJson(join(claudeDir(), 'settings.json')), readJson(join(claudeDir(), 'settings.local.json'))])
+  const result: DenyRuleSet[] = [{ scope: 'user', name: 'ユーザー共通（~/.claude）', repositoryId: null, rules: [...new Set(user.flatMap(denyOf))].sort() }]
+  for (const r of repositories) {
+    const files = await Promise.all([readJson(join(r.path, '.claude', 'settings.json')), readJson(join(r.path, '.claude', 'settings.local.json'))])
+    result.push({ scope: 'repository', name: r.name, repositoryId: r.id, rules: [...new Set(files.flatMap(denyOf))].sort() })
   }
   return result
 }

@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { DocKind, TokenUsage } from '~~/shared/types'
+import type { DocKind, FailureCause, TokenUsage } from '~~/shared/types'
 import { dataDir } from './paths'
 import { safeText } from './redact'
 import { emptyUsage, FILE_EDIT_TOOLS, isSystemText, resultText, summarizeTool } from './transcript'
@@ -15,10 +15,12 @@ export interface FactDoc {
   c: string
 }
 
-export interface DeniedFact {
+export interface FailedFact {
   tool: string
   summary: string
   ts: string
+  cause: FailureCause
+  message: string
 }
 
 /** セッション 1 件の jsonl を 1 回なめて取り出した事実。使用量・検索・権限の分析が共通で使う */
@@ -27,8 +29,12 @@ export interface SessionFacts {
   usage: Record<string, TokenUsage>
   toolCounts: Record<string, number>
   bashPrefixes: Record<string, number>
-  denied: DeniedFact[]
+  /** 拒否・エラーになった呼び出し（1 セッション FAILED_MAX 件まで） */
+  failed: FailedFact[]
+  /** 拒否の回数（ユーザー・事前・フック）。failed の上限に関わらず全件 */
   deniedCount: number
+  /** 拒否・エラーの全件数。failed の件数がこれより少なければ、上限で切っている */
+  failedCount: number
   docs: FactDoc[]
   /** スキル（Skill ツール）とスラッシュコマンドの呼び出し回数。キーは `skill:名前` / `command:名前` */
   skills: Record<string, number>
@@ -59,9 +65,20 @@ export function mcpServerOf(tool: string): string | null {
 const DOC_LIMITS: Record<DocKind, number> = { prompt: 200, reply: 250, tool: 300, file: 200, commit: 60, pr: 30 }
 const DOC_TEXT_MAX = 200
 const CONTEXT_MAX = 160
-const DENIED_MAX = 30
+const FAILED_MAX = 200
 
-const DENIAL = /doesn't want to proceed|was rejected|tool use was rejected|permission to use .* has been denied|has been denied|not allowed to|requires? (?:user )?(?:approval|permission)|blocked by (?:a )?hook/i
+const USER_REJECTED = /doesn't want to proceed|was rejected|tool use was rejected/i
+const HOOK_BLOCKED = /blocked by (?:a |the )?hook|hook .*(?:blocked|denied)/i
+const PREAPPROVED = /has been denied|not allowed to|requires? (?:user )?(?:approval|permission)/i
+
+/** ツールの失敗の原因を、結果の文言から分ける。どれにも当たらなければ通常のエラー */
+export function classifyFailure(text: string): FailureCause {
+  const head = text.slice(0, 600)
+  if (USER_REJECTED.test(head)) return 'user'
+  if (HOOK_BLOCKED.test(head)) return 'hook'
+  if (PREAPPROVED.test(head)) return 'preapproved'
+  return 'error'
+}
 const COMMIT_OUTPUT = /\[([^\]\n]+?) ([0-9a-f]{7,40})\] (.+)/
 const PR_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/
 
@@ -103,7 +120,8 @@ export class FactsBuilder {
   private readonly usageById = new Map<string, { key: string; usage: TokenUsage }>()
   private readonly toolCounts: Record<string, number> = {}
   private readonly prefixes: Record<string, number> = {}
-  private readonly denied: DeniedFact[] = []
+  private readonly failed: FailedFact[] = []
+  private failedCount = 0
   private deniedCount = 0
   private readonly docs: FactDoc[] = []
   private readonly counts: Record<DocKind, number> = { prompt: 0, reply: 0, tool: 0, file: 0, commit: 0, pr: 0 }
@@ -154,12 +172,11 @@ export class FactsBuilder {
     const server = mcpServerOf(call.name)
     if (server && block.is_error) this.mcp[server]!.errors++
     if (block.is_error) {
-      const denied = DENIAL.test(text.slice(0, 600))
-      this.addError(call, text, denied)
-      if (denied) {
-        this.deniedCount++
-        if (this.denied.length < DENIED_MAX) this.denied.push({ tool: call.name, summary: oneLine(call.summary, 160), ts })
-      }
+      const cause = classifyFailure(text)
+      this.addError(call, text, cause !== 'error')
+      this.failedCount++
+      if (cause !== 'error') this.deniedCount++
+      if (this.failed.length < FAILED_MAX) this.failed.push({ tool: call.name, summary: oneLine(call.summary, 160), ts, cause, message: oneLine(text, 160) })
     }
     if (call.name !== 'Bash' || block.is_error) return
     if (/\bgit\s+commit\b/.test(call.command)) {
@@ -239,8 +256,9 @@ export class FactsBuilder {
       usage,
       toolCounts: this.toolCounts,
       bashPrefixes: this.prefixes,
-      denied: this.denied,
+      failed: this.failed,
       deniedCount: this.deniedCount,
+      failedCount: this.failedCount,
       docs: this.docs,
       skills: this.skills,
       mcp: this.mcp,
@@ -262,7 +280,7 @@ interface CacheEntry {
   size: number
   facts: SessionFacts
 }
-const CACHE_VERSION = 5
+const CACHE_VERSION = 6
 const cache = new Map<string, CacheEntry>()
 let loaded: Promise<void> | null = null
 let saveTimer: ReturnType<typeof setTimeout> | undefined

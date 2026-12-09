@@ -318,12 +318,29 @@ export interface BashPrefixStat {
   risky: boolean
 }
 
-export interface DeniedCall {
+/** user: 承認ダイアログでユーザーが断った / preapproved: 確認なしに事前に拒否された / hook: フックがブロックした / error: 実行はされたがエラーだった */
+export type FailureCause = 'user' | 'preapproved' | 'hook' | 'error'
+
+export interface FailedCall {
   tool: string
   summary: string
   ts: string
+  cause: FailureCause
+  /** 拒否・エラーの本文の先頭（1 行） */
+  message: string
   sessionId: string
   sessionTitle: string
+  /** 登録済みリポジトリの id。未登録のディレクトリなら null */
+  repositoryId: string | null
+}
+
+/** 拒否ルール（permissions.deny）の置き場所ごとの一覧 */
+export interface DenyRuleSet {
+  /** user: ~/.claude / repository: 登録リポジトリの .claude */
+  scope: 'user' | 'repository'
+  name: string
+  repositoryId: string | null
+  rules: string[]
 }
 
 export interface PermissionReport {
@@ -333,8 +350,18 @@ export interface PermissionReport {
   sessions: number
   toolCounts: { name: string; count: number }[]
   bashPrefixes: BashPrefixStat[]
-  denied: DeniedCall[]
+  /** 拒否・エラーになった呼び出し（新しい順）。多すぎるときは古いものから切る */
+  failed: FailedCall[]
+  /** 1 セッションあたりの記録上限などで、failed が全件ではないか */
+  failedTruncated: boolean
+  /** 拒否（ユーザー・事前・フック）の回数。記録の上限に関わらず全件の数 */
   deniedTotal: number
+  /** 絞り込みに使う、登録済みのリポジトリ */
+  repositories: { id: string; name: string }[]
+  /** 拒否ルール（permissions.deny）。ユーザー共通と、リポジトリごと */
+  denyRules: DenyRuleSet[]
+  /** 事前に拒否された Bash コマンドの先頭部分（許可ルールの候補） */
+  preapprovedBash: BashPrefixStat[]
   allowRules: string[]
   settingsReadable: boolean
 }

@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
   BashPrefixStat,
-  DeniedCall,
+  DenyRuleSet,
+  FailedCall,
   DocKind,
   PermissionReport,
   Repository,
@@ -16,7 +17,7 @@ import type {
   UsageOverview,
 } from '~~/shared/types'
 import { containsDay, toDay, type ResolvedPeriod } from '~~/shared/utils/period'
-import { loadAllFacts, type SessionFacts } from './facts'
+import { bashPrefixes as commandPrefixes, loadAllFacts, type SessionFacts } from './facts'
 import { claudeDir } from './paths'
 import { listSessionFiles, listSessions } from './sessions'
 import { emptyUsage } from './transcript'
@@ -182,11 +183,21 @@ export async function readAllowRules(): Promise<{ rules: string[]; readable: boo
   }
 }
 
-export function buildPermissions(set: FactSet, period: ResolvedPeriod, allow: { rules: string[]; readable: boolean }): PermissionReport {
+/** 画面に返す拒否・エラーの件数の上限。これを超えたら古いものから落とす */
+const FAILED_RETURN_MAX = 5000
+
+export function buildPermissions(
+  set: FactSet,
+  period: ResolvedPeriod,
+  allow: { rules: string[]; readable: boolean },
+  extra: { repositories?: Repository[]; denyRules?: DenyRuleSet[] } = {},
+): PermissionReport {
   const tools = new Map<string, number>()
   const prefixes = new Map<string, { count: number; ids: Set<string> }>()
-  const denied: DeniedCall[] = []
+  const failed: FailedCall[] = []
+  const pre = new Map<string, { count: number; ids: Set<string> }>()
   let deniedTotal = 0
+  let truncated = false
   for (const s of set.sessions) {
     const f = set.facts.get(s.id)
     if (!f) continue
@@ -198,7 +209,17 @@ export function buildPermissions(set: FactSet, period: ResolvedPeriod, allow: { 
       prefixes.set(p, e)
     }
     deniedTotal += f.deniedCount
-    for (const d of f.denied) denied.push({ ...d, sessionId: s.id, sessionTitle: s.title })
+    if ((f.failedCount ?? 0) > (f.failed ?? []).length) truncated = true
+    for (const d of f.failed ?? []) {
+      failed.push({ ...d, sessionId: s.id, sessionTitle: s.title, repositoryId: s.repositoryId })
+      if (d.cause !== 'preapproved' || d.tool !== 'Bash') continue
+      for (const p of new Set(commandPrefixes(d.summary))) {
+        const e = pre.get(p) ?? { count: 0, ids: new Set<string>() }
+        e.count++
+        e.ids.add(s.id)
+        pre.set(p, e)
+      }
+    }
   }
   const bashPrefixes: BashPrefixStat[] = [...prefixes]
     .map(([prefix, e]) => ({
@@ -216,8 +237,14 @@ export function buildPermissions(set: FactSet, period: ResolvedPeriod, allow: { 
     sessions: set.facts.size,
     toolCounts: [...tools].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
     bashPrefixes: bashPrefixes.slice(0, 60),
-    denied: denied.sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, 50),
+    failed: failed.sort((a, b) => b.ts.localeCompare(a.ts)).slice(0, FAILED_RETURN_MAX),
+    failedTruncated: truncated || failed.length > FAILED_RETURN_MAX,
     deniedTotal,
+    repositories: (extra.repositories ?? []).map((r) => ({ id: r.id, name: r.name })),
+    denyRules: extra.denyRules ?? [],
+    preapprovedBash: [...pre]
+      .map(([prefix, e]) => ({ prefix, count: e.count, sessions: e.ids.size, allowed: ruleAllows(allow.rules, prefix), risky: RISKY.has(prefix) || RISKY.has(prefix.split(' ')[0]!) }))
+      .sort((a, b) => b.count - a.count),
     allowRules: allow.rules,
     settingsReadable: allow.readable,
   }

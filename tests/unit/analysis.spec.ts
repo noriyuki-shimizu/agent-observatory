@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SessionSummary } from '~~/shared/types'
 import { resolvePeriod } from '~~/shared/utils/period'
 import { buildPermissions, buildUsage, peakConcurrency, ruleAllows, searchFacts, type FactSet } from '../../server/utils/analysis'
-import { bashPrefixes, FactsBuilder } from '../../server/utils/facts'
+import { bashPrefixes, classifyFailure, FactsBuilder } from '../../server/utils/facts'
 
 const user = (content: unknown, ts = '2026-12-08T01:00:00.000Z', extra: object = {}) => ({ type: 'user', timestamp: ts, message: { role: 'user', content }, ...extra })
 const assistant = (id: string, blocks: unknown[], usage: object, ts = '2026-12-08T01:00:05.000Z', model = 'claude-x') => ({
@@ -56,7 +56,7 @@ describe('FactsBuilder', () => {
   it('拒否された呼び出しを数え、Bash のコマンド先頭を集計する', () => {
     const f = build()
     expect(f.deniedCount).toBe(1)
-    expect(f.denied[0]).toMatchObject({ tool: 'Bash', summary: 'rm -rf x' })
+    expect(f.failed[0]).toMatchObject({ tool: 'Bash', summary: 'rm -rf x', cause: 'user' })
     expect(f.bashPrefixes).toMatchObject({ 'git commit': 1, 'gh pr': 1, rm: 1 })
   })
 
@@ -158,5 +158,45 @@ describe('peakConcurrency', () => {
     const r = peakConcurrency([{ start: 0, end: 10 }, { start: 5, end: 15 }, { start: 15, end: 20 }])
     expect(r).toEqual({ peak: 2, at: 5 })
     expect(peakConcurrency([]).peak).toBe(0)
+  })
+})
+
+describe('classifyFailure', () => {
+  it('結果の文言から、拒否の原因（ユーザー・事前・フック）とエラーを分ける', () => {
+    expect(classifyFailure("The user doesn't want to proceed with this tool use. The tool use was rejected")).toBe('user')
+    expect(classifyFailure('Permission to use Bash has been denied.')).toBe('preapproved')
+    expect(classifyFailure('Tool call was blocked by hook: no force push')).toBe('hook')
+    expect(classifyFailure('ENOENT: no such file or directory')).toBe('error')
+  })
+})
+
+describe('buildPermissions: 拒否・エラーの一覧', () => {
+  const session = (id: string, repositoryId: string | null): SessionSummary => ({ id, title: id, repositoryId, scheduledTask: null, source: 'code' }) as SessionSummary
+  const facts = (failed: object[], extra: object = {}) =>
+    ({ usage: {}, toolCounts: {}, bashPrefixes: {}, failed, deniedCount: failed.filter((f: any) => f.cause !== 'error').length, failedCount: failed.length, docs: [], skills: {}, mcp: {}, errors: {}, ...extra }) as any
+  const call = (cause: string, summary: string, tool = 'Bash') => ({ tool, summary, ts: '2026-12-08T01:00:00.000Z', cause, message: 'm' })
+
+  it('拒否・エラーをリポジトリ付きで全件返し、事前に拒否された Bash から許可ルールの候補を出す', () => {
+    const set: FactSet = {
+      sessions: [session('a', 'repo1'), session('b', null)],
+      facts: new Map([
+        ['a', facts([call('preapproved', 'pnpm test'), call('user', 'rm -rf x'), call('error', 'cat nope')])],
+        ['b', facts([call('preapproved', 'pnpm test && rm y')])],
+      ]),
+    }
+    const r = buildPermissions(set, resolvePeriod({ days: 0 }, 30), { rules: ['Bash(git *)'], readable: true }, { repositories: [{ id: 'repo1', name: 'R1' } as any] })
+    expect(r.failed.map((f) => [f.sessionId, f.repositoryId, f.cause])).toEqual([['a', 'repo1', 'preapproved'], ['a', 'repo1', 'user'], ['a', 'repo1', 'error'], ['b', null, 'preapproved']])
+    expect(r.deniedTotal).toBe(3)
+    expect(r.failedTruncated).toBe(false)
+    expect(r.repositories).toEqual([{ id: 'repo1', name: 'R1' }])
+    expect(r.preapprovedBash.map((p) => [p.prefix, p.count, p.sessions, p.allowed, p.risky])).toEqual([['pnpm test', 2, 2, false, false], ['rm', 1, 1, false, true]])
+  })
+  it('記録の上限で切れているセッションがあれば、failedTruncated を立てる', () => {
+    const set: FactSet = { sessions: [session('a', null)], facts: new Map([['a', facts([call('error', 'x')], { failedCount: 500 })]]) }
+    expect(buildPermissions(set, resolvePeriod({ days: 0 }, 30), { rules: [], readable: true }).failedTruncated).toBe(true)
+  })
+  it('古い形の事実（failed がない）でも落ちない', () => {
+    const set: FactSet = { sessions: [session('a', null)], facts: new Map([['a', { ...facts([]), failed: undefined, failedCount: undefined }]]) }
+    expect(buildPermissions(set, resolvePeriod({ days: 0 }, 30), { rules: [], readable: true }).failed).toEqual([])
   })
 })
