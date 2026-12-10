@@ -38,6 +38,7 @@ const groups: Array<{ label: string; items: Array<{ to: string; label: string; i
       { to: '/insights', label: '利用の改善', icon: 'insights' },
       { to: '/repo-config', label: '設定の比較', icon: 'compare' },
       { to: '/share-candidates', label: '共有候補', icon: 'share' },
+      { to: '/skill-transfer', label: 'スキルの共有', icon: 'skills' },
     ],
   },
 ]

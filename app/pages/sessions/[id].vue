@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { SessionDetail } from '~~/shared/types'
+import type { SessionDetail, SessionPrompts } from '~~/shared/types'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id))
@@ -10,7 +10,33 @@ const { data, error, refresh } = await useFetch<SessionDetail>(() => `/api/sessi
   query: { agent, limit },
   watch: [agent, limit],
 })
-usePolling(refresh, 5000)
+
+/** 表示の切り替え。URL（?view=prompts）に持たせて、共有・再読み込みしても同じ表示にする */
+const view = computed<'flow' | 'prompts'>(() => (route.query.view === 'prompts' ? 'prompts' : 'flow'))
+const viewLink = (v: 'flow' | 'prompts') => ({ path: route.path, query: { ...route.query, view: v === 'prompts' ? 'prompts' : undefined } })
+// プロンプトは、タブを開いたときだけ全件を取得する（実行の流れは 30 ターンずつなので、全件を通しで見るため）
+const { data: promptData, refresh: refreshPrompts } = await useAsyncData<SessionPrompts | null>(
+  () => `prompts-${id.value}-${agent.value}-${view.value}`,
+  () => (view.value === 'prompts' ? $fetch<SessionPrompts>(`/api/sessions/${id.value}/prompts`, { query: agent.value ? { agent: agent.value } : {} }) : Promise.resolve(null)),
+  { watch: [view, agent, id] },
+)
+usePolling(async () => {
+  await refresh()
+  if (view.value === 'prompts') await refreshPrompts()
+}, 5000)
+
+const promptQuery = ref('')
+const shownPrompts = computed(() => {
+  const q = promptQuery.value.trim().toLowerCase()
+  const all = promptData.value?.prompts ?? []
+  return q ? all.filter((p) => p.text.toLowerCase().includes(q)) : all
+})
+/** 全件（絞り込み中は表示中のもの）を、番号と時刻つきの Markdown にして、そのまま貼れる形にする */
+const promptsMarkdown = computed(() =>
+  shownPrompts.value
+    .map((p) => `## ${p.index}. ${formatDateTime(p.ts)}\n\n${p.text}`)
+    .join('\n\n'),
+)
 
 const hasMore = computed(() => (data.value ? data.value.totalTurns > data.value.turns.length : false))
 const toolRank = computed(() => {
@@ -66,12 +92,47 @@ const currentAgent = computed(() => data.value?.subagents.find((a) => a.file ===
       <div class="card"><div class="stat__value">{{ formatDuration(data.stats.durationMs) }}</div><div class="stat__label">経過時間（開始〜最終更新）</div></div>
     </div>
 
+    <nav class="tabs" aria-label="表示の切り替え">
+      <NuxtLink :to="viewLink('flow')" class="tabs__tab" :aria-current="view === 'flow' ? 'page' : undefined">実行の流れ</NuxtLink>
+      <NuxtLink :to="viewLink('prompts')" class="tabs__tab" :aria-current="view === 'prompts' ? 'page' : undefined">
+        プロンプト<span v-if="promptData" class="tabs__count">{{ promptData.total }}</span>
+      </NuxtLink>
+    </nav>
+
     <div class="grid grid--2">
-      <div>
+      <div v-if="view === 'flow'">
         <h2>実行の流れ（{{ data.turns.length }} / {{ data.totalTurns }} ターン）</h2>
         <button v-if="hasMore" style="margin-bottom: 14px" @click="limit += 30">さらに前の 30 ターンを読み込む</button>
         <TurnCard v-for="t in data.turns" :key="t.id" :turn="t" :session-id="id" />
         <p v-if="data.turns.length === 0" class="empty">記録がありません</p>
+      </div>
+
+      <div v-else>
+        <h2>送ったプロンプト（{{ shownPrompts.length }}{{ promptData && shownPrompts.length !== promptData.total ? ` / ${promptData.total}` : '' }} 件）</h2>
+        <p v-if="!promptData" class="empty">読み込んでいます…</p>
+        <template v-else>
+          <div class="toolbar">
+            <input v-model="promptQuery" type="search" class="toolbar__grow" aria-label="プロンプトを絞り込む" placeholder="プロンプトを絞り込む" />
+            <CopyButton :text="promptsMarkdown" :label="promptQuery.trim() ? '表示中をまとめてコピー' : '全件をまとめてコピー'" />
+          </div>
+          <p v-if="promptData.systemCount" class="sub">システムの入力（system-reminder・コマンド出力・前の会話の要約など）{{ promptData.systemCount }} 件は除いています。</p>
+          <p v-if="promptData.total === 0" class="empty">記録がありません</p>
+          <p v-else-if="shownPrompts.length === 0" class="empty">該当するプロンプトがありません</p>
+          <ol class="prompts">
+            <li v-for="p in shownPrompts" :key="p.id" class="prompts__item">
+              <div class="prompts__head">
+                <span><strong>{{ p.index }}</strong> · <span class="cell-sub">{{ formatDateTime(p.ts) }}</span></span>
+                <CopyButton :text="p.text" :label="`${p.index} 件目をコピー`" />
+              </div>
+              <details v-if="p.text.length > 600">
+                <summary>{{ p.text.slice(0, 200).replace(/\n/g, ' ') }}…（開く）</summary>
+                <pre class="body-pre">{{ p.text }}</pre>
+              </details>
+              <pre v-else class="prompts__text">{{ p.text }}</pre>
+              <p v-if="p.truncated" class="sub">（長いため途中まで表示）</p>
+            </li>
+          </ol>
+        </template>
       </div>
 
       <aside>

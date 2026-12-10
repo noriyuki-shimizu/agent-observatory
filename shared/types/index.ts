@@ -114,6 +114,24 @@ export interface SessionDetail {
   agentFile: string | null
 }
 
+/** セッションで送ったプロンプト 1 件 */
+export interface SessionPrompt {
+  /** 1 から始まる番号（ユーザー本人の入力だけを数える） */
+  index: number
+  id: string
+  ts: string
+  text: string
+  /** 長いため途中までしか記録していない */
+  truncated: boolean
+}
+
+export interface SessionPrompts {
+  prompts: SessionPrompt[]
+  total: number
+  /** 除いた、システムの入力（system-reminder・コマンド出力など）の件数 */
+  systemCount: number
+}
+
 export interface Repository {
   id: string
   name: string
@@ -553,6 +571,58 @@ export interface TransferTask extends BundleTask {
 export interface TransferPreview {
   tasks: TransferTask[]
   /** 読み込めなかったタスク（id と理由） */
+  skipped: Array<{ id: string; reason: string }>
+  exportedAt: string
+}
+
+/** スキルの共有（~/.claude の個人のスキルとコマンド） */
+export type SkillKind = 'skill' | 'command'
+
+export interface SkillFile {
+  /** スキルはそのフォルダからの相対パス（SKILL.md など）。コマンドは commands からの相対パス（sc/go.md など） */
+  path: string
+  content: string
+}
+
+export interface BundleSkill {
+  kind: SkillKind
+  /** コマンドは、サブフォルダを `sc:go` のようにコロンで繋いだ名前 */
+  name: string
+  description: string
+  files: SkillFile[]
+  /** 含めなかったファイルと、その理由（バイナリ・大きすぎる・シンボリックリンクなど） */
+  omitted: Array<{ path: string; reason: string }>
+  /** シークレットらしき文字列を伏せた（[REDACTED] を含む） */
+  redacted: boolean
+}
+
+export interface SkillBundle {
+  format: string
+  version: 1
+  exportedAt: string
+  items: BundleSkill[]
+}
+
+/** 書き出す対象の一覧（中身は含めない） */
+export interface SkillListItem {
+  kind: SkillKind
+  name: string
+  description: string
+  fileCount: number
+  omittedCount: number
+}
+
+export interface SkillPreviewItem extends BundleSkill {
+  /** この環境に、同じ名前が既にある */
+  exists: boolean
+  /** 実行できるファイル（スクリプト）。受け取る人が読んで確かめる対象 */
+  scriptFiles: string[]
+  /** 取り込むと置かれる場所（~ 表記） */
+  installPaths: string[]
+}
+
+export interface SkillPreview {
+  items: SkillPreviewItem[]
   skipped: Array<{ id: string; reason: string }>
   exportedAt: string
 }

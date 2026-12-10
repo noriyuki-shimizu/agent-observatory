@@ -240,3 +240,22 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .toolbar--search .toolbar__grow { flex: 1 1 100%; min-width: 0; }
 /* パスの列は、折り返さず省略して、行の高さをそろえる */
 .cell-path { display: block; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* セッション詳細: 表示の切り替え（実行の流れ / プロンプト） */
+.tabs { display: flex; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--line); }
+.tabs__tab { padding: 8px 14px; margin-bottom: -1px; border: 1px solid transparent; border-radius: 6px 6px 0 0; color: var(--muted); }
+.tabs__tab:hover { color: var(--text); text-decoration: none; background: var(--panel-2); }
+.tabs__tab[aria-current='page'] { color: var(--text); font-weight: 600; background: var(--panel); border-color: var(--line); border-bottom-color: var(--panel); }
+.tabs__count { margin-left: 6px; padding: 0 7px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; font-weight: 400; color: var(--muted); }
+/* プロンプトの一覧: 1 件ごとに枠で区切り、番号・時刻・コピーを同じ位置にそろえる */
+.prompts { list-style: none; margin: 0; padding: 0; }
+.prompts__item { margin-bottom: 12px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.prompts__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+.prompts__text { margin: 0; font-family: inherit; font-size: 14px; }
+
+/* スキルの共有: 名前・説明・ファイル数の列をそろえる */
+.pick__row--skill { grid-template-columns: 16px minmax(120px, 220px) minmax(0, 1fr) 130px; }
+.pick__desc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.pick__row--skill .pick__state { justify-self: end; white-space: nowrap; }
+.file-block { margin: 10px 0 14px; }
+.path-chip { margin-right: 8px; }

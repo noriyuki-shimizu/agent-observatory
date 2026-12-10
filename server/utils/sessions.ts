@@ -1,9 +1,10 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, sep } from 'node:path'
-import type { Repository, SessionDetail, SessionSource, SessionSummary, SubagentInfo } from '~~/shared/types'
+import type { Repository, SessionDetail, SessionPrompts, SessionSource, SessionSummary, SubagentInfo } from '~~/shared/types'
 import { overlapsPeriod, resolvePeriod, type ResolvedPeriod } from '~~/shared/utils/period'
 import { readJsonl, readTailLines } from './jsonl'
 import { projectsDir } from './paths'
+import { buildPromptList } from './prompts'
 import { safeText } from './redact'
 import { accountDirs } from './schedule-store'
 import { buildTranscript } from './transcript'
@@ -360,27 +361,38 @@ async function loadTranscript(path: string, mtimeMs: number, size: number, agent
   return value
 }
 
-export async function getSessionDetail(
-  id: string,
-  options: { agentFile?: string; limit: number; repositories: Repository[] },
-): Promise<SessionDetail | null> {
+/** セッションの記録を開く。サブエージェントのログを指定したときは、そちらを開く */
+async function openTranscript(id: string, agentFile: string | undefined) {
   const file = await findSessionFile(id)
   if (!file) return null
-  if (options.agentFile && !AGENT_FILE_PATTERN.test(options.agentFile)) return null
+  if (agentFile && !AGENT_FILE_PATTERN.test(agentFile)) return null
 
-  const [summary, subagents] = await Promise.all([toSummary(file, options.repositories), readSubagents(file)])
+  const subagents = await readSubagents(file)
   const agentFiles = new Map(subagents.filter((a) => a.toolUseId).map((a) => [a.toolUseId, a.file]))
-
-  const target = options.agentFile
-    ? join(file.projectDir, file.id, 'subagents', options.agentFile)
-    : file.path
+  const target = agentFile ? join(file.projectDir, file.id, 'subagents', agentFile) : file.path
   let s
   try {
     s = await stat(target)
   } catch {
     return null
   }
-  const transcript = await loadTranscript(target, s.mtimeMs, s.size, agentFiles)
+  return { file, subagents, transcript: await loadTranscript(target, s.mtimeMs, s.size, agentFiles) }
+}
+
+/** そのセッション（またはサブエージェント）で送ったプロンプトを、全件返す */
+export async function getSessionPrompts(id: string, agentFile?: string): Promise<SessionPrompts | null> {
+  const opened = await openTranscript(id, agentFile)
+  return opened ? buildPromptList(opened.transcript.turns) : null
+}
+
+export async function getSessionDetail(
+  id: string,
+  options: { agentFile?: string; limit: number; repositories: Repository[] },
+): Promise<SessionDetail | null> {
+  const opened = await openTranscript(id, options.agentFile)
+  if (!opened) return null
+  const { file, subagents, transcript } = opened
+  const summary = await toSummary(file, options.repositories)
   const turns = transcript.turns.slice(-options.limit)
 
   return {

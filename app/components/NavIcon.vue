@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // メニュー用の線のアイコン（24x24）。意味は隣のラベルや aria-label が伝えるので、アイコン自体は読み上げの対象にしない
-export type NavIconName = 'home' | 'sessions' | 'repositories' | 'timeline' | 'search' | 'scheduled' | 'transfer' | 'usage' | 'permissions' | 'insights' | 'compare' | 'share'
+export type NavIconName = 'home' | 'sessions' | 'repositories' | 'timeline' | 'search' | 'scheduled' | 'transfer' | 'usage' | 'permissions' | 'insights' | 'compare' | 'share' | 'skills'
 
 const PATHS: Record<NavIconName, string[]> = {
   home: ['M3 11.5 12 4l9 7.5', 'M5.5 10v9.5h13V10', 'M10 19.5v-5h4v5'],
@@ -15,6 +15,7 @@ const PATHS: Record<NavIconName, string[]> = {
   insights: ['M4 17l5-5 3.5 3.5L20 8', 'M15 8h5v5'],
   compare: ['M4 5h7v14H4z', 'M13 5h7v14h-7z'],
   share: ['M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5L12 16.2 7 19l1.1-5.5L4 9.7 9.6 9z'],
+  skills: ['M13 3 5 13h6l-1 8 8-10h-6z'],
 }
 
 defineProps<{ name: NavIconName }>()
