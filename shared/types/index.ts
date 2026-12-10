@@ -79,7 +79,7 @@ export interface SessionSummary {
   firstPrompt: string
   startedAt: string
   lastActivityAt: string
-  /** 最後のイベントの時刻。lastActivityAt はファイルの更新時刻で、タイトルの書き足しなどでも進むため、所要時間にはこちらを使う */
+  /** 最後のイベント（発言・ツール呼び出し）の時刻。読めないときだけ、ファイルの更新時刻で代用する。lastActivityAt と同じ値 */
   endedAt: string
   sizeBytes: number
   status: 'running' | 'idle'

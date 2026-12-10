@@ -240,6 +240,17 @@ async function countSubagents(file: SessionFile): Promise<number> {
   }
 }
 
+/**
+ * 最終更新と実行中の判定。ファイルの更新時刻は、セッションを開いただけでもタイトルなどのメタデータの書き直しで進むため使わず、
+ * 最後のイベント（発言・ツール呼び出し）の時刻を使う。読めないときだけ、ファイルの更新時刻で代用する。
+ */
+export function resolveActivity(lastEventAt: string, mtimeMs: number, now: number): { lastActivityAt: string; endedAt: string; status: 'running' | 'idle' } {
+  const parsed = Date.parse(lastEventAt)
+  const ms = Number.isNaN(parsed) ? mtimeMs : parsed
+  const iso = new Date(ms).toISOString()
+  return { lastActivityAt: iso, endedAt: iso, status: now - ms < RUNNING_WINDOW_MS ? 'running' : 'idle' }
+}
+
 async function toSummary(file: SessionFile, repositories: Repository[]): Promise<SessionSummary> {
   const head = await loadHead(file)
   const repo = matchRepository(head.cwd, repositories)
@@ -256,10 +267,8 @@ async function toSummary(file: SessionFile, repositories: Repository[]): Promise
     ).text,
     firstPrompt,
     startedAt: head.startedAt,
-    lastActivityAt: new Date(file.mtimeMs).toISOString(),
-    endedAt: head.endedAt || new Date(file.mtimeMs).toISOString(),
+    ...resolveActivity(head.endedAt, file.mtimeMs, Date.now()),
     sizeBytes: file.size,
-    status: Date.now() - file.mtimeMs < RUNNING_WINDOW_MS ? 'running' : 'idle',
     entrypoint: head.entrypoint,
     repositoryId: repo?.id ?? null,
     isWorktree: head.cwd.includes(`${sep}.claude${sep}worktrees${sep}`),
@@ -287,8 +296,11 @@ export async function listSessions(options: { days?: number; period?: ResolvedPe
   const period = options.period ?? resolvePeriod({ days: String(options.days ?? 30) }, 30)
   const files = (await listSessionFiles({ includeChat: options.includeChat })).filter((f) => f.mtimeMs >= period.since)
   const summaries = await mapPool(files, 12, (f) => toSummary(f, options.repositories))
-  // 範囲指定のときは、期間より後に始まったセッションを外す（開始は中身を読むまで分からない）
-  const inPeriod = period.custom ? summaries.filter((s) => overlapsPeriod(period, s.startedAt, s.lastActivityAt)) : summaries
+  // ファイルの更新時刻は、最後のイベントより新しいことがある（メタデータの書き直し）。期間より前に終わったセッションは、ここで外す。
+  // 範囲指定のときは、期間より後に始まったセッションも外す（開始は中身を読むまで分からない）
+  const inPeriod = period.custom
+    ? summaries.filter((s) => overlapsPeriod(period, s.startedAt, s.lastActivityAt))
+    : summaries.filter((s) => Date.parse(s.lastActivityAt) >= period.since)
   return inPeriod.sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))
 }
 
