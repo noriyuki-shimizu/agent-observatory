@@ -206,6 +206,7 @@ details > summary::-webkit-details-marker { display: none; }
 .nav-icon { flex: none; }
 .nav--collapsed { padding: 20px 8px; }
 .nav--collapsed .nav__head { justify-content: center; }
+.nav__part { display: block; }
 .nav--collapsed .nav__brand, .nav--collapsed .nav__text, .nav--collapsed .nav__group-label { display: none; }
 .nav--collapsed .nav__link { justify-content: center; padding: 9px 0; }
 .nav--collapsed .nav__group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }

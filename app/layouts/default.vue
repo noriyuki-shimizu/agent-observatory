@@ -8,7 +8,7 @@ const { isLoading } = useLoadingIndicator()
 const collapsed = useCookie<boolean>('observatory-nav-collapsed', { default: () => false, maxAge: 60 * 60 * 24 * 365, sameSite: 'lax' })
 
 // メニューの分類。何を見たいか（作業の記録・定期実行・分析・改善と共有）で分ける
-const groups: Array<{ label: string; items: Array<{ to: string; label: string; icon: NavIconName }> }> = [
+const groups: Array<{ label: string; items: Array<{ to: string; label: string; icon: NavIconName; parts?: string[] }> }> = [
   {
     label: '作業の記録',
     items: [
@@ -21,8 +21,8 @@ const groups: Array<{ label: string; items: Array<{ to: string; label: string; i
   {
     label: 'スケジュール',
     items: [
-      { to: '/scheduled', label: 'スケジュール・ジョブ', icon: 'scheduled' },
-      { to: '/schedule-transfer', label: 'スケジュールの引き継ぎ', icon: 'transfer' },
+      { to: '/scheduled', label: 'スケジュール・ジョブ', parts: ['スケジュール', 'ジョブ'], icon: 'scheduled' },
+      { to: '/schedule-transfer', label: 'スケジュールの引き継ぎ', parts: ['スケジュールの', '引き継ぎ'], icon: 'transfer' },
     ],
   },
   {
@@ -65,7 +65,7 @@ const groups: Array<{ label: string; items: Array<{ to: string; label: string; i
         <p :id="`nav-group-${i}`" class="nav__group-label">{{ group.label }}</p>
         <NuxtLink v-for="item in group.items" :key="item.to" class="nav__link" :to="item.to" :title="collapsed ? item.label : undefined" :aria-label="collapsed ? item.label : undefined">
           <NavIcon :name="item.icon" />
-          <span class="nav__text">{{ item.label }}</span>
+          <span class="nav__text"><template v-if="item.parts"><span v-for="part in item.parts" :key="part" class="nav__part">{{ part }}</span></template><template v-else>{{ item.label }}</template></span>
         </NuxtLink>
       </div>
     </nav>
