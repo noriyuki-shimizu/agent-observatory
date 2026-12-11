@@ -50,7 +50,7 @@ const groups: Array<{ label: string; items: Array<{ to: string; label: string; i
       <div class="nav__head">
         <p class="nav__brand">Agent Observatory</p>
         <button type="button" class="nav__toggle" :aria-expanded="!collapsed" :aria-label="collapsed ? 'メニューを広げる' : 'メニューを縮める'" :title="collapsed ? 'メニューを広げる' : 'メニューを縮める'" @click="collapsed = !collapsed">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
             <path d="M4 5h16v14H4z" />
             <path d="M9 5v14" />
             <path :d="collapsed ? 'M13 9.5l2.5 2.5-2.5 2.5' : 'M16 9.5 13.5 12l2.5 2.5'" />
