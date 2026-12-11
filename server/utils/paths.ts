@@ -10,8 +10,8 @@ export const scheduledTasksDir = (): string => join(claudeDir(), 'scheduled-task
 
 export const jobsDir = (): string => join(claudeDir(), 'jobs')
 
-/** このアプリ自身の保存先（登録したリポジトリ一覧など） */
-export const dataDir = (): string => process.env.OBSERVATORY_DATA_DIR ?? join(process.cwd(), '.data')
+/** このアプリ自身の保存先（登録したリポジトリ一覧など）。インストール先（brew upgrade で差し替わる）の外に置く */
+export const dataDir = (): string => process.env.OBSERVATORY_DATA_DIR ?? join(homedir(), '.agent-observatory')
 
 /** Claude デスクトップアプリのデータ置き場（macOS）。スケジュールの登録状態と Chat 側の実行記録がある。CLAUDE_APP_DIR で差し替える */
 export const claudeAppDir = (): string => process.env.CLAUDE_APP_DIR ?? join(homedir(), 'Library', 'Application Support', 'Claude')

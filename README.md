@@ -6,6 +6,7 @@
 ## 目次
 
 - [起動](#起動)
+- [配布（Homebrew）](#配布homebrew)
 - [画面の一覧](#画面の一覧)
 - [できること](#できること)
 - [仕様上の限界](#仕様上の限界)
@@ -14,10 +15,66 @@
 
 ## 起動
 
+開発するとき:
+
 ```bash
 pnpm install
 pnpm dev        # http://localhost:3100
 ```
+
+使うだけのとき（Mac）は、次の「配布（Homebrew）」でアプリとしてインストールします。
+
+## 配布（Homebrew）
+
+Mac のデスクトップアプリ（Electron）として配布します。アイコンから起動すると、独立したウィンドウで開きます（ブラウザやターミナルは不要）。サーバーはアプリの中で、`127.0.0.1` の空きポートに起動します。
+
+### 使う人
+
+```bash
+brew tap noriyuki-shimizu/tap
+brew install --cask agent-observatory
+```
+
+`/Applications/Agent Observatory.app` に入ります。Launchpad や Spotlight から起動します。
+
+| 操作 | 方法 |
+| --- | --- |
+| 更新する | `brew update && brew upgrade --cask agent-observatory` |
+| 削除する | `brew uninstall --cask agent-observatory`（データも消すなら `--zap`） |
+
+- 新しい版が出ているときは、起動時に案内のダイアログが出ます（「コマンドをコピー」ができる）。GitHub に問い合わせ、つながらなくても起動は妨げません。自動では更新しません。
+- 登録リポジトリなどのデータは `~/.agent-observatory` に保存され、更新で消えません。
+- 同じアプリは 1 つしか起動しません。もう一度開くと、既存のウィンドウが前に出ます。
+- ウィンドウを閉じると、アプリも終了します。
+
+**署名について**: Apple の署名・公証（有料）はしていません。brew の cask が、インストール後に macOS の検疫の印を外して、起動できるようにします。dmg や zip を直接ダウンロードした場合は、初回に「開発元を確認できません」と出るので、右クリック →「開く」で起動してください。macOS の更新で、この回避が効かなくなる可能性があります。
+
+### リリースする人
+
+| 手順 | 内容 |
+| --- | --- |
+| 1 | `main` が緑であることを確認する |
+| 2 | タグを打って push する: `git tag v0.2.0 && git push origin v0.2.0` |
+| 3 | GitHub Actions（`.github/workflows/release.yml`）が、テスト・ビルド・アプリ（arm64 / Intel の zip）の作成・Releases への登録を行う |
+| 4 | 同じ Actions が、tap（`noriyuki-shimizu/homebrew-tap`）の `Casks/agent-observatory.rb` を、新しい版と sha256 に更新する |
+
+初回だけ必要な準備:
+
+| 準備 | 内容 |
+| --- | --- |
+| tap リポジトリ | GitHub に `noriyuki-shimizu/homebrew-tap` を作る（空でよい。public） |
+| `TAP_TOKEN` | tap へ push できる Personal Access Token（fine-grained、tap だけに `Contents: Read and write`）を、このリポジトリの Secrets に `TAP_TOKEN` として登録する。未設定のときは tap を更新せず、Actions のログに cask を出すので、手で反映する |
+
+cask の元は `packaging/homebrew/agent-observatory.rb.template` です。
+
+### アプリの作り方（手元で試す）
+
+| コマンド | 内容 |
+| --- | --- |
+| `pnpm build && pnpm electron` | ビルド済みのサーバーを、開発中の Electron で開く |
+| `pnpm dist` | `release/` に、配布用の `.app` を含む zip を作る（arm64 / Intel） |
+
+アプリの本体は `electron/main.mjs` です。サーバーは、配布物の `Resources/output`（Nuxt のビルド結果）を、そのまま内部で起動します。
 
 ## 画面の一覧
 
@@ -49,7 +106,7 @@ pnpm dev        # http://localhost:3100
 | セッション詳細 | ターンごとの「プロンプト → 思考 → ツール呼び出し → 結果 → 応答」の流れ、計画、トークン量、編集ファイル、サブエージェントのログ |
 | プロンプト一覧 | セッション詳細の「プロンプト」タブ（`?view=prompts`）。本人が送ったプロンプトだけを古い順に、番号・時刻つきで全件表示する。キーワードで絞り込め、1 件ずつ、または全件（絞り込み中は表示中の分）をコピーできる。system-reminder・コマンド出力・コンテキスト切れで自動挿入される「前の会話の要約」は除き、件数を注記する |
 | 共有用エクスポート | セッション詳細から Markdown をコピー／ダウンロード。作業ディレクトリは `.`、ホームは `~` に置き換え、ツール出力は既定で含めない |
-| リポジトリ別 | 画面からパスを追加（一覧・詳細の「登録から外す」で削除。ディレクトリは消さない）。配下（`.claude/worktrees` を含む）で動いたセッションと、git の状態（ブランチ・worktree・コミット）を見られる。登録内容は `.data/repositories.json` |
+| リポジトリ別 | 画面からパスを追加（一覧・詳細の「登録から外す」で削除。ディレクトリは消さない）。配下（`.claude/worktrees` を含む）で動いたセッションと、git の状態（ブランチ・worktree・コミット）を見られる。登録内容は `~/.agent-observatory/repositories.json` |
 | タイムライン | セッションの重なりをガント表示（最大の同時実行数つき）。セッション詳細ではサブエージェントの実行時間帯も見られる |
 | 検索・逆引き | Code と Chat のセッションを横断した全文検索。コミットのハッシュ・編集したファイル・PR の URL で探すと、それを作ったセッションと直前の指示が分かる（リポジトリ別画面のコミットから飛べる） |
 
@@ -220,7 +277,7 @@ Code と Chat（Cowork）のタスクを別の人へ渡す機能です。この�
 | 項目 | 内容 |
 | --- | --- |
 | 索引 | 初回に全セッションを読むため、数十秒かかる（起動時に先読み） |
-| キャッシュ | `.data/facts-cache.json` に保存する（セッションの要約テキストを含むため、gitignore 済み）。以降は変わった分だけ読む |
+| キャッシュ | `~/.agent-observatory/facts-cache.json` に保存する（セッションの要約テキストを含む。リポジトリの外なので、コミットされない）。以降は変わった分だけ読む |
 | 集計項目を増やした更新のあと | キャッシュの版が上がるため、最初の 1 回だけ、全セッションを読み直す |
 | 最終更新と「実行中」 | 記録ファイルの更新時刻ではなく、最後のイベント（発言・ツール呼び出し）の時刻を使う。セッションを開いただけで、タイトルなどのメタデータが書き直されて更新時刻が進むため。イベントの時刻が読めないときだけ、更新時刻で代用する |
 | 期間で「セッション」を絞る | 活動した時間帯（開始〜最終更新）が期間と重なるものを出す。長く続いたセッションは、期間の前後にまたがっても入る |
@@ -261,4 +318,4 @@ pnpm typecheck
 | --- | --- | --- |
 | `CLAUDE_DIR` | 読み取り元（Claude Code のデータ） | `~/.claude` |
 | `CLAUDE_APP_DIR` | デスクトップアプリのデータ | `~/Library/Application Support/Claude` |
-| `OBSERVATORY_DATA_DIR` | このアプリの保存先 | `./.data` |
+| `OBSERVATORY_DATA_DIR` | このアプリの保存先 | `~/.agent-observatory` |

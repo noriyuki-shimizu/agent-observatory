@@ -1,6 +1,7 @@
 {
   "name": "agent-observatory",
   "private": true,
+  "version": "0.1.0",
   "type": "module",
   "engines": {
     "node": "26.14.x"
@@ -12,7 +13,9 @@
     "preview": "nuxt preview --port 3100",
     "typecheck": "nuxt typecheck",
     "test": "vitest run",
-    "postinstall": "nuxt prepare"
+    "postinstall": "nuxt prepare",
+    "electron": "electron .",
+    "dist": "nuxt build && electron-builder --mac --publish never"
   },
   "dependencies": {
     "nuxt": "^4.7.1",
@@ -21,8 +24,46 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2",
     "vue-tsc": "^3.4.1"
+  },
+  "main": "electron/main.mjs",
+  "build": {
+    "appId": "io.github.noriyuki-shimizu.agent-observatory",
+    "productName": "Agent Observatory",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "package.json",
+      "!node_modules"
+    ],
+    "extraResources": [
+      {
+        "from": ".output",
+        "to": "output"
+      }
+    ],
+    "artifactName": "Agent-Observatory-${version}-${arch}.${ext}",
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.png",
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "hardenedRuntime": false
+    }
   }
 }

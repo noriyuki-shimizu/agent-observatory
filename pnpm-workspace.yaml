@@ -4,3 +4,6 @@ allowBuilds:
   #       無くても動く。依存のスクリプトは必要が確認できるまで実行しない。
   # 解除条件: esbuild が postinstall 無しでは起動しなくなったら true にする。
   esbuild: false
+  # 理由: electron-winstaller は Windows 用インストーラーの作成にだけ使う。配布は macOS のみ。
+  # 解除条件: Windows 向けに配布するときに true にする。
+  electron-winstaller: false
