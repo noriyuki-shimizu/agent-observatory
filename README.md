@@ -32,6 +32,7 @@ Mac のデスクトップアプリ（Electron）として配布します。ア�
 
 ```bash
 brew tap noriyuki-shimizu/tap
+brew trust --cask noriyuki-shimizu/tap/agent-observatory   # 新しい brew は、信頼していない tap の cask を読み込まない
 brew install --cask agent-observatory
 ```
 
@@ -66,6 +67,8 @@ brew install --cask agent-observatory
 | `TAP_TOKEN` | tap へ push できる Personal Access Token（fine-grained、tap だけに `Contents: Read and write`）を、このリポジトリの Secrets に `TAP_TOKEN` として登録する。未設定のときは tap を更新せず、Actions のログに cask を出すので、手で反映する |
 
 cask の元は `packaging/homebrew/agent-observatory.rb.template` です。
+
+既知の警告: インストール時に、cask の `postflight` が非推奨（`postflight_steps` を使う）という警告が出ますが、動作に影響はありません。書き換えは、新しい書式が確認できてから行います。
 
 ### アプリの作り方（手元で試す）
 
