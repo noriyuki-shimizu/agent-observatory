@@ -2,6 +2,7 @@ name: release
 
 # v0.2.0 のようなタグを push すると、macOS 用のアプリ（arm64 / x64）をビルドして GitHub Releases に置き、
 # （TAP_TOKEN があれば）Homebrew の tap の cask も更新する。
+# macOS arm64 の runner は混み合って割り当てられないことがあったため、Intel の runner で両方のアーキテクチャをビルドする。
 on:
   push:
     tags: ['v*.*.*']
@@ -11,7 +12,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     env:
       TAG: ${{ github.ref_name }}
     steps:
