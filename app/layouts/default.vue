@@ -7,7 +7,7 @@ const { isLoading } = useLoadingIndicator()
 // メニューの縮小。再読み込みしても保ち、サーバーでの描画とずれないよう Cookie に持つ
 const collapsed = useCookie<boolean>('observatory-nav-collapsed', { default: () => false, maxAge: 60 * 60 * 24 * 365, sameSite: 'lax' })
 
-// メニューの分類。何を見たいか（作業の記録・定期実行・分析・改善と共有）で分ける
+// メニューの分類。何をしたいか（記録を見る・定期実行を見る・分析して改善する・共有や引き継ぎをする）で分ける
 const groups: Array<{ label: string; items: Array<{ to: string; label: string; icon: NavIconName; parts?: string[] }> }> = [
   {
     label: '作業の記録',
@@ -20,25 +20,23 @@ const groups: Array<{ label: string; items: Array<{ to: string; label: string; i
   },
   {
     label: 'スケジュール',
-    items: [
-      { to: '/scheduled', label: 'スケジュール・ジョブ', parts: ['スケジュール', 'ジョブ'], icon: 'scheduled' },
-      { to: '/schedule-transfer', label: 'スケジュールの引き継ぎ', parts: ['スケジュールの', '引き継ぎ'], icon: 'transfer' },
-    ],
+    items: [{ to: '/scheduled', label: 'スケジュール・ジョブ', parts: ['スケジュール', 'ジョブ'], icon: 'scheduled' }],
   },
   {
-    label: '分析',
+    label: '分析・改善',
     items: [
       { to: '/usage', label: '使用量', icon: 'usage' },
       { to: '/permissions', label: '権限の分析', icon: 'permissions' },
+      { to: '/insights', label: '利用の改善', icon: 'insights' },
+      { to: '/repo-config', label: '設定の比較', icon: 'compare' },
     ],
   },
   {
-    label: '改善・共有',
+    label: '共有・引き継ぎ',
     items: [
-      { to: '/insights', label: '利用の改善', icon: 'insights' },
-      { to: '/repo-config', label: '設定の比較', icon: 'compare' },
       { to: '/share-candidates', label: '共有候補', icon: 'share' },
       { to: '/skill-transfer', label: 'スキルの共有', icon: 'skills' },
+      { to: '/schedule-transfer', label: 'スケジュールの引き継ぎ', parts: ['スケジュールの', '引き継ぎ'], icon: 'transfer' },
     ],
   },
 ]
