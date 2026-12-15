@@ -4,6 +4,14 @@ import type { NavIconName } from '~/components/NavIcon.vue'
 // ページ遷移中（遷移先のデータ取得を待っている間）は、画面が止まって見えないよう状態を示す
 const { isLoading } = useLoadingIndicator()
 
+// デスクトップアプリの中でだけ、「ブラウザで開く」を出す（窓口は Electron の preload が渡す）。サーバーでの描画とずれないよう、表示は mount 後にする
+const route = useRoute()
+const canOpenInBrowser = ref(false)
+onMounted(() => {
+  canOpenInBrowser.value = typeof window.observatoryDesktop?.openInBrowser === 'function'
+})
+const openInBrowser = () => window.observatoryDesktop?.openInBrowser(route.fullPath)
+
 // メニューの縮小。再読み込みしても保ち、サーバーでの描画とずれないよう Cookie に持つ
 const collapsed = useCookie<boolean>('observatory-nav-collapsed', { default: () => false, maxAge: 60 * 60 * 24 * 365, sameSite: 'lax' })
 
@@ -47,13 +55,22 @@ const groups: Array<{ label: string; items: Array<{ to: string; label: string; i
     <nav class="nav" :class="{ 'nav--collapsed': collapsed }" aria-label="メインメニュー">
       <div class="nav__head">
         <p class="nav__brand">Agent Observatory</p>
-        <button type="button" class="nav__toggle" :aria-expanded="!collapsed" :aria-label="collapsed ? 'メニューを広げる' : 'メニューを縮める'" :title="collapsed ? 'メニューを広げる' : 'メニューを縮める'" @click="collapsed = !collapsed">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-            <path d="M4 5h16v14H4z" />
-            <path d="M9 5v14" />
-            <path :d="collapsed ? 'M13 9.5l2.5 2.5-2.5 2.5' : 'M16 9.5 13.5 12l2.5 2.5'" />
-          </svg>
-        </button>
+        <div class="nav__actions">
+          <button v-if="canOpenInBrowser" type="button" class="nav__button" aria-label="ブラウザで開く" title="いま表示しているページを、ブラウザで開く" @click="openInBrowser">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M14 4h6v6" />
+              <path d="M20 4 11 13" />
+              <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+            </svg>
+          </button>
+          <button type="button" class="nav__button" :aria-expanded="!collapsed" :aria-label="collapsed ? 'メニューを広げる' : 'メニューを縮める'" :title="collapsed ? 'メニューを広げる' : 'メニューを縮める'" @click="collapsed = !collapsed">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="M4 5h16v14H4z" />
+              <path d="M9 5v14" />
+              <path :d="collapsed ? 'M13 9.5l2.5 2.5-2.5 2.5' : 'M16 9.5 13.5 12l2.5 2.5'" />
+            </svg>
+          </button>
+        </div>
       </div>
       <NuxtLink class="nav__link" to="/" exact-active-class="router-link-active" :title="collapsed ? '全体' : undefined" :aria-label="collapsed ? '全体' : undefined">
         <NavIcon name="home" />

@@ -1,9 +1,10 @@
 // Agent Observatory のデスクトップアプリ（Electron）。
-// ビルド済みの Nuxt サーバーを、アプリの中で 127.0.0.1 の空きポートに起動し、そのページをウィンドウに表示する。
-import { app, BrowserWindow, clipboard, dialog, Menu, shell } from 'electron'
-import { createServer } from 'node:net'
+// ビルド済みの Nuxt サーバーを、アプリの中で 127.0.0.1 の固定のポート（既定 4310）に起動し、そのページをウィンドウに表示する。
+// 固定のポートが使用中のときは、+1 したポートを順に試す（ブラウザで開いたページのブックマークを、次の起動でも使うため）。
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, shell } from 'electron'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { anyFreePort, browserUrl, pickPort, preferredPort } from './port.mjs'
 import { fetchLatestTag, updateNotice } from './update-check.mjs'
 
 const REPO = 'noriyuki-shimizu/agent-observatory'
@@ -14,19 +15,8 @@ const serverEntry = app.isPackaged ? join(process.resourcesPath, 'output', 'serv
 
 let win = null
 
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const probe = createServer()
-    probe.once('error', reject)
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address()
-      probe.close(() => resolve(port))
-    })
-  })
-}
-
 async function startServer() {
-  const port = await freePort()
+  const port = (await pickPort(preferredPort())) ?? (await anyFreePort())
   process.env.NITRO_PORT = String(port)
   process.env.NITRO_HOST = '127.0.0.1'
   await import(pathToFileURL(serverEntry).href)
@@ -43,7 +33,7 @@ async function startServer() {
 }
 
 function createWindow(url) {
-  win = new BrowserWindow({ width: 1280, height: 860, minWidth: 900, minHeight: 600, backgroundColor: '#0f1218', title: 'Agent Observatory', webPreferences: { contextIsolation: true, sandbox: true } })
+  win = new BrowserWindow({ width: 1280, height: 860, minWidth: 900, minHeight: 600, backgroundColor: '#0f1218', title: 'Agent Observatory', webPreferences: { contextIsolation: true, sandbox: true, preload: join(here, 'preload.cjs') } })
   const origin = new URL(url).origin
   // ウィンドウの中では、このアプリのページだけを開く。外部のリンクは、既定のブラウザで開く
   const openOutside = (target) => {
@@ -58,6 +48,18 @@ function createWindow(url) {
       event.preventDefault()
       openOutside(target)
     }
+  })
+  // 画面の「ブラウザで開く」。いま表示しているページを、既定のブラウザで開く
+  const browserOrigin = new URL(url)
+  browserOrigin.hostname = '127.0.0.1'
+  ipcMain.removeHandler('observatory:open-in-browser')
+  ipcMain.handle('observatory:open-in-browser', (event, path) => {
+    // このアプリのページからの呼び出しで、アプリのパスのときだけ開く
+    if (event.senderFrame && new URL(event.senderFrame.url).origin !== origin) return false
+    const target = browserUrl(browserOrigin.origin, path)
+    if (!target) return false
+    shell.openExternal(target)
+    return true
   })
   win.on('closed', () => {
     win = null
