@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // メニュー用の線のアイコン（24x24）。意味は隣のラベルや aria-label が伝えるので、アイコン自体は読み上げの対象にしない
-export type NavIconName = 'home' | 'sessions' | 'repositories' | 'timeline' | 'search' | 'scheduled' | 'transfer' | 'usage' | 'permissions' | 'insights' | 'compare' | 'share' | 'skills'
+export type NavIconName = 'home' | 'sessions' | 'repositories' | 'timeline' | 'search' | 'scheduled' | 'transfer' | 'usage' | 'permissions' | 'insights' | 'compare' | 'share' | 'skills' | 'external'
 
 const PATHS: Record<NavIconName, string[]> = {
+  external: ['M14 4h6v6', 'M20 4 11 13', 'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'],
   home: ['M3 11.5 12 4l9 7.5', 'M5.5 10v9.5h13V10', 'M10 19.5v-5h4v5'],
   sessions: ['M4 5h16v11H9l-5 4z'],
   repositories: ['M3 7.5A1.5 1.5 0 0 1 4.5 6H10l2 2.5h7.5A1.5 1.5 0 0 1 21 10v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z'],

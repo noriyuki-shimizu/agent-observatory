@@ -55,23 +55,18 @@ const groups: Array<{ label: string; items: Array<{ to: string; label: string; i
     <nav class="nav" :class="{ 'nav--collapsed': collapsed }" aria-label="メインメニュー">
       <div class="nav__head">
         <p class="nav__brand">Agent Observatory</p>
-        <div class="nav__actions">
-          <button v-if="canOpenInBrowser" type="button" class="nav__button" aria-label="ブラウザで開く" title="いま表示しているページを、ブラウザで開く" @click="openInBrowser">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-              <path d="M14 4h6v6" />
-              <path d="M20 4 11 13" />
-              <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
-            </svg>
-          </button>
-          <button type="button" class="nav__button" :aria-expanded="!collapsed" :aria-label="collapsed ? 'メニューを広げる' : 'メニューを縮める'" :title="collapsed ? 'メニューを広げる' : 'メニューを縮める'" @click="collapsed = !collapsed">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-              <path d="M4 5h16v14H4z" />
-              <path d="M9 5v14" />
-              <path :d="collapsed ? 'M13 9.5l2.5 2.5-2.5 2.5' : 'M16 9.5 13.5 12l2.5 2.5'" />
-            </svg>
-          </button>
-        </div>
+        <button type="button" class="nav__button" :aria-expanded="!collapsed" :aria-label="collapsed ? 'メニューを広げる' : 'メニューを縮める'" :title="collapsed ? 'メニューを広げる' : 'メニューを縮める'" @click="collapsed = !collapsed">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+            <path d="M4 5h16v14H4z" />
+            <path d="M9 5v14" />
+            <path :d="collapsed ? 'M13 9.5l2.5 2.5-2.5 2.5' : 'M16 9.5 13.5 12l2.5 2.5'" />
+          </svg>
+        </button>
       </div>
+      <button v-if="canOpenInBrowser" type="button" class="nav__link nav__action" :title="collapsed ? 'ブラウザで開く' : 'いま表示しているページを、ブラウザで開く'" :aria-label="collapsed ? 'ブラウザで開く' : undefined" @click="openInBrowser">
+        <NavIcon name="external" />
+        <span class="nav__text">ブラウザで開く</span>
+      </button>
       <NuxtLink class="nav__link" to="/" exact-active-class="router-link-active" :title="collapsed ? '全体' : undefined" :aria-label="collapsed ? '全体' : undefined">
         <NavIcon name="home" />
         <span class="nav__text">全体</span>
