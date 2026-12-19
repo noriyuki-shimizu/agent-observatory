@@ -14,6 +14,10 @@ const { data, error, refresh } = await useFetch<SessionDetail>(() => `/api/sessi
 /** 表示の切り替え。URL（?view=prompts）に持たせて、共有・再読み込みしても同じ表示にする */
 const view = computed<'flow' | 'prompts'>(() => (route.query.view === 'prompts' ? 'prompts' : 'flow'))
 const viewLink = (v: 'flow' | 'prompts') => ({ path: route.path, query: { ...route.query, view: v === 'prompts' ? 'prompts' : undefined } })
+/** 並び順。新しい順（既定）か古い順か。古い順のときだけ URL に（?order=asc）持たせて、共有・再読み込みしても同じ並びにする */
+const newestFirst = computed(() => route.query.order !== 'asc')
+const toggleOrder = () => navigateTo({ path: route.path, query: { ...route.query, order: newestFirst.value ? 'asc' : undefined } }, { replace: true })
+const inOrder = <T,>(items: readonly T[]): T[] => (newestFirst.value ? [...items].reverse() : [...items])
 // プロンプトは、タブを開いたときだけ全件を取得する（実行の流れは 30 ターンずつなので、全件を通しで見るため）
 const { data: promptData, refresh: refreshPrompts } = await useAsyncData<SessionPrompts | null>(
   () => `prompts-${id.value}-${agent.value}-${view.value}`,
@@ -29,8 +33,9 @@ const promptQuery = ref('')
 const shownPrompts = computed(() => {
   const q = promptQuery.value.trim().toLowerCase()
   const all = promptData.value?.prompts ?? []
-  return q ? all.filter((p) => p.text.toLowerCase().includes(q)) : all
+  return inOrder(q ? all.filter((p) => p.text.toLowerCase().includes(q)) : all)
 })
+const shownTurns = computed(() => inOrder(data.value?.turns ?? []))
 /** 全件（絞り込み中は表示中のもの）を、番号と時刻つきの Markdown にして、そのまま貼れる形にする */
 const promptsMarkdown = computed(() =>
   shownPrompts.value
@@ -102,8 +107,12 @@ const currentAgent = computed(() => data.value?.subagents.find((a) => a.file ===
     <div class="grid grid--2">
       <div v-if="view === 'flow'">
         <h2>実行の流れ（{{ data.turns.length }} / {{ data.totalTurns }} ターン）</h2>
-        <button v-if="hasMore" style="margin-bottom: 14px" @click="limit += 30">さらに前の 30 ターンを読み込む</button>
-        <TurnCard v-for="t in data.turns" :key="t.id" :turn="t" :session-id="id" />
+        <div class="toolbar">
+          <button type="button" :aria-pressed="newestFirst" @click="toggleOrder">{{ newestFirst ? '新しい順（古い順に戻す）' : '古い順（新しい順にする）' }}</button>
+          <button v-if="hasMore && !newestFirst" type="button" @click="limit += 30">さらに前の 30 ターンを読み込む</button>
+        </div>
+        <TurnCard v-for="t in shownTurns" :key="t.id" :turn="t" :session-id="id" />
+        <button v-if="hasMore && newestFirst" type="button" style="margin-bottom: 14px" @click="limit += 30">さらに前の 30 ターンを読み込む</button>
         <p v-if="data.turns.length === 0" class="empty">記録がありません</p>
       </div>
 
@@ -113,6 +122,7 @@ const currentAgent = computed(() => data.value?.subagents.find((a) => a.file ===
         <template v-else>
           <div class="toolbar">
             <input v-model="promptQuery" type="search" class="toolbar__grow" aria-label="プロンプトを絞り込む" placeholder="プロンプトを絞り込む" />
+            <button type="button" :aria-pressed="newestFirst" @click="toggleOrder">{{ newestFirst ? '新しい順（古い順に戻す）' : '古い順（新しい順にする）' }}</button>
             <CopyButton :text="promptsMarkdown" :label="promptQuery.trim() ? '表示中をまとめてコピー' : '全件をまとめてコピー'" />
           </div>
           <p v-if="promptData.systemCount" class="sub">システムの入力（system-reminder・コマンド出力・前の会話の要約など）{{ promptData.systemCount }} 件は除いています。</p>
