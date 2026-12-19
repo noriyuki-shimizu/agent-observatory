@@ -52,6 +52,10 @@ export interface SessionFacts {
   skills: Record<string, number>
   /** MCP サーバーごとの呼び出し数とエラー数 */
   mcp: Record<string, { calls: number; errors: number }>
+  /** 最後の AI の応答（冒頭 LAST_REPLY_MAX 字）。調査が結論まで届いたかの判定に使う */
+  lastReply: string
+  /** Markdown ファイルを書き出した（調査結果のまとめなど） */
+  wroteMarkdown: boolean
   /** ツール（Bash はコマンド先頭）ごとのエラー。拒否（denied）と通常のエラーを分ける */
   errors: Record<string, { count: number; sample: string; denied: boolean }>
 }
@@ -77,6 +81,7 @@ export function mcpServerOf(tool: string): string | null {
 const DOC_LIMITS: Record<DocKind, number> = { prompt: 200, reply: 250, tool: 300, file: 200, commit: 60, pr: 30 }
 const DOC_TEXT_MAX = 200
 const CONTEXT_MAX = 160
+const LAST_REPLY_MAX = 800
 const FAILED_MAX = 200
 const CORRECTIONS_MAX = 20
 /** これより長い発言は、新しい依頼の説明であることが多く、訂正とは見なさない */
@@ -89,10 +94,19 @@ const CORRECTION_MAX_LENGTH = 120
 const CORRECTION =
   /そうじゃない|そうではな[いく]|そういう意味|という意味(?:では|じゃ)な|意図と(?:違|異)|違います|違うよ|違うんです|ちがう|間違って(?:い|る)|間違いです|勘違い|言っていない|言ってない|求めていない|頼んでいない|頼んでない|そこではな|これじゃない|じゃなくて/
 
+/**
+ * 短い発言の「冒頭」に出る否定・やり直しの言い回し。「いや」「戻して」は通常の依頼の途中にも出るので、短い発言の先頭に限る。
+ * 本文中の語は拾わないので、拾い漏れはあるが誤検出は抑えている。
+ */
+const CORRECTION_HEAD = /^(?:(?:いや|いえ)(?:[、,。\s！!]|そう|違|それ|こっち|そこ|ちが)|違う|違って|ちがっ|そうではなく|そうじゃなく|やり直して|やりなおして|やり直し(?:で|を)|元に戻して|戻して|やっぱり(?:やめ|戻|違))/
+const CORRECTION_HEAD_MAX_LENGTH = 40
+
 /** ユーザーの発言が、AI の応答への言い直し（訂正・否定）かを判定する */
 export function isCorrection(text: string): boolean {
   const t = text.trim()
-  return t.length > 0 && t.length <= CORRECTION_MAX_LENGTH && CORRECTION.test(t)
+  if (t.length === 0) return false
+  if (t.length <= CORRECTION_HEAD_MAX_LENGTH && CORRECTION_HEAD.test(t)) return true
+  return t.length <= CORRECTION_MAX_LENGTH && CORRECTION.test(t)
 }
 
 const USER_REJECTED = /doesn't want to proceed|was rejected|tool use was rejected/i
@@ -155,6 +169,8 @@ export class FactsBuilder {
   private readonly corrections: CorrectionFact[] = []
   private correctionCount = 0
   private promptCount = 0
+  private lastReply = ''
+  private wroteMarkdown = false
   private readonly docs: FactDoc[] = []
   private readonly counts: Record<DocKind, number> = { prompt: 0, reply: 0, tool: 0, file: 0, commit: 0, pr: 0 }
   private readonly files = new Set<string>()
@@ -256,6 +272,7 @@ export class FactsBuilder {
     }
     for (const block of Array.isArray(message.content) ? message.content : []) {
       if (block.type === 'text' && block.text?.trim()) {
+        this.lastReply = block.text.trim().slice(0, LAST_REPLY_MAX)
         this.addDoc('reply', block.text, ts)
       } else if (block.type === 'tool_use') {
         const name: string = block.name ?? 'unknown'
@@ -271,6 +288,7 @@ export class FactsBuilder {
         this.addDoc('tool', `${name}: ${summary}`, ts)
         if (FILE_EDIT_TOOLS.has(name)) {
           const file = input.file_path ?? input.notebook_path
+          if (name === 'Write' && typeof file === 'string' && /\.md$/i.test(file)) this.wroteMarkdown = true
           if (typeof file === 'string' && !this.files.has(file)) {
             this.files.add(file)
             this.addDoc('file', file, ts)
@@ -304,6 +322,8 @@ export class FactsBuilder {
       skills: this.skills,
       mcp: this.mcp,
       errors: this.errors,
+      lastReply: this.lastReply,
+      wroteMarkdown: this.wroteMarkdown,
     }
   }
 }
@@ -321,7 +341,7 @@ interface CacheEntry {
   size: number
   facts: SessionFacts
 }
-const CACHE_VERSION = 7
+const CACHE_VERSION = 8
 const cache = new Map<string, CacheEntry>()
 let loaded: Promise<void> | null = null
 let saveTimer: ReturnType<typeof setTimeout> | undefined

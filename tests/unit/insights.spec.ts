@@ -5,6 +5,7 @@ import type { FactSet } from '../../server/utils/analysis'
 import { FactsBuilder, mcpServerOf, slashCommandOf, type SessionFacts } from '../../server/utils/facts'
 import { buildFailures, buildInsights, buildMcp, buildRepeatedPrompts, buildSkills, isRegularHour, promptKey } from '../../server/utils/insights'
 import { buildShareCandidates } from '../../server/utils/share-candidates'
+import { findTechTerms } from '../../server/utils/tech-terms'
 import { buildPreview, parseBundle, registerPrompt, replaceHome, toBundleTask } from '../../server/utils/schedule-transfer'
 import { describeMcpServer, diffConfigs, parseDescription } from '../../server/utils/repo-config'
 
@@ -15,7 +16,7 @@ const result = (id: string, text: string, isError = false) => user([{ type: 'too
 
 const session = (id: string, extra: Partial<SessionSummary> = {}): SessionSummary =>
   ({ id, source: 'code', title: id, scheduledTask: null, repositoryId: null, ...extra }) as SessionSummary
-const emptyFacts = (extra: Partial<SessionFacts> = {}): SessionFacts => ({ usage: {}, toolCounts: {}, bashPrefixes: {}, failed: [], deniedCount: 0, userRejectedCount: 0, corrections: [], correctionCount: 0, failedCount: 0, docs: [], skills: {}, mcp: {}, errors: {}, ...extra })
+const emptyFacts = (extra: Partial<SessionFacts> = {}): SessionFacts => ({ lastReply: '', wroteMarkdown: false, usage: {}, toolCounts: {}, bashPrefixes: {}, failed: [], deniedCount: 0, userRejectedCount: 0, corrections: [], correctionCount: 0, failedCount: 0, docs: [], skills: {}, mcp: {}, errors: {}, ...extra })
 const promptDoc = (t: string, ts: string) => ({ k: 'prompt' as const, t, ts, c: '' })
 const period = resolvePeriod({ days: 0 }, 30)
 
@@ -181,60 +182,101 @@ describe('buildShareCandidates', () => {
   const doc = (k: 'pr' | 'commit', t: string) => ({ k, t, ts: '2026-12-08T01:00:00.000Z', c: '' })
   const facts = (extra: Partial<SessionFacts>) => emptyFacts({ toolCounts: { Bash: 20 }, ...extra })
   const run = (entries: [SessionSummary, SessionFacts][]) => buildShareCandidates({ sessions: entries.map((e) => e[0]), facts: new Map(entries.map(([s, f]) => [s.id, f])) }, period)
+  const at = { startedAt: '2026-12-08T02:00:00.000Z', endedAt: '2026-12-08T02:40:00.000Z' }
+  const pr = (n: number) => [doc('pr', `https://github.com/o/r/pull/${n}`)]
 
   it('PR まで到達し、エラー・拒否・やり直しがなく、スキルを使ったセッションが最上位になる', () => {
     const r = run([
-      [session('commit-only', { startedAt: '2026-12-08T01:00:00.000Z', endedAt: '2026-12-08T01:30:00.000Z' }), facts({ docs: [doc('commit', 'abc fix')] })],
-      [session('best', { startedAt: '2026-12-08T02:00:00.000Z', endedAt: '2026-12-08T02:40:00.000Z' }), facts({ docs: [doc('pr', 'https://github.com/o/r/pull/1')], skills: { 'skill:gen-pr-desc': 1 } })],
-      [session('noisy', { startedAt: '2026-12-08T03:00:00.000Z', endedAt: '2026-12-08T03:10:00.000Z' }), facts({ docs: [doc('pr', 'https://github.com/o/r/pull/2')], errors: { Read: { count: 10, sample: '', denied: false } }, deniedCount: 5 })],
+      [session('commit-only', at), facts({ docs: [doc('commit', 'abc fix')] })],
+      [session('best', at), facts({ docs: pr(1), skills: { 'skill:gen-pr-desc': 1 } })],
+      [session('noisy', at), facts({ docs: pr(2), errors: { Read: { count: 10, sample: '', denied: false } }, deniedCount: 5 })],
     ])
     expect(r.candidates.map((c) => c.id)).toEqual(['best', 'noisy', 'commit-only'])
-    expect(r.candidates[0]).toMatchObject({ score: 100, durationMin: 40, skills: ['gen-pr-desc'] })
-    expect(r.candidates[0]!.reasons).toEqual(['PR まで到達（1 件）', 'エラーなし', '拒否なし', 'やり直しなし（言い直し・拒否なし）', 'スキルを使用（gen-pr-desc）', '短くまとまっている'])
-    // エラーと拒否だらけでも、PR まで到達していれば（75 点）、エラーのないコミット止まり（65 点）より上になる
-    expect(r.candidates.map((c) => c.score)).toEqual([100, 75, 65])
+    expect(r.candidates[0]).toMatchObject({ score: 80, durationMin: 40, skills: ['gen-pr-desc'], researchDone: false, techTerms: [] })
+    expect(r.candidates[0]!.reasons).toEqual(['PR まで到達（1 件）', 'やり直しなし（言い直し・拒否なし）', 'エラーなし', '拒否なし', 'スキルを使用（gen-pr-desc）'])
+    // エラーと拒否だらけでも、PR まで到達していれば（65 点）、エラーのないコミット止まり（60 点）より上になる
+    expect(r.candidates.map((c) => c.score)).toEqual([80, 65, 60])
   })
-  it('スケジュール実行・Chat・ツール呼び出しが少ない・PR もコミットもないものは除く', () => {
-    const pr = [doc('pr', 'https://github.com/o/r/pull/3')]
+  it('スケジュール実行・Chat・ツール呼び出しが少ない・完了の印がないものは除く', () => {
     const r = run([
-      [session('scheduled', { scheduledTask: 't' }), facts({ docs: pr })],
-      [session('chat', { source: 'chat' }), facts({ docs: pr })],
-      [session('tiny'), facts({ docs: pr, toolCounts: { Bash: 2 } })],
+      [session('scheduled', { scheduledTask: 't' }), facts({ docs: pr(3) })],
+      [session('chat', { source: 'chat' }), facts({ docs: pr(3) })],
+      [session('tiny'), facts({ docs: pr(3), toolCounts: { Bash: 2 } })],
       [session('no-output'), facts({})],
     ])
     expect(r.candidates).toEqual([])
     expect(r.sessions).toBe(2)
   })
-  it('何日も続いた・ツール呼び出しが非常に多いセッションは、点数を下げる', () => {
-    const pr = [doc('pr', 'https://github.com/o/r/pull/5')]
+  it('長く続いたこと自体は減点せず、注意書きだけを出す', () => {
     const r = run([
-      [session('long', { startedAt: '2026-12-01T00:00:00.000Z', endedAt: '2026-12-08T00:00:00.000Z' }), facts({ docs: pr })],
-      [session('huge', { startedAt: '2026-12-08T00:00:00.000Z', endedAt: '2026-12-08T05:00:00.000Z' }), facts({ docs: pr, toolCounts: { Bash: 900 } })],
+      [session('long', { startedAt: '2026-12-01T00:00:00.000Z', endedAt: '2026-12-08T00:00:00.000Z' }), facts({ docs: pr(5) })],
+      [session('huge', { startedAt: '2026-12-08T00:00:00.000Z', endedAt: '2026-12-08T05:00:00.000Z' }), facts({ docs: pr(5), toolCounts: { Bash: 900 } })],
+      [session('short', at), facts({ docs: pr(5) })],
     ])
-    expect(r.candidates.map((c) => [c.id, c.score])).toEqual([['huge', 65], ['long', 65]])
-    expect(r.candidates.every((c) => c.reasons.at(-1)!.includes('長く続いた'))).toBe(true)
+    expect(r.candidates.map((c) => c.score)).toEqual([75, 75, 75])
+    expect(r.candidates.filter((c) => c.reasons.at(-1)!.includes('長く続いた')).map((c) => c.id).sort()).toEqual(['huge', 'long'])
   })
-  it('古い形の事実（errors・skills がない）でも落ちない', () => {
-    const old = { ...facts({ docs: [doc('pr', 'https://github.com/o/r/pull/4')] }), errors: undefined, skills: undefined } as unknown as SessionFacts
-    expect(run([[session('old'), old]]).candidates[0]).toMatchObject({ score: 90, corrections: 0, userRejected: 0, correctionSamples: [] })
+  it('長引いた原因（言い直し・拒否）がある長いセッションは、やり直しの点で下がる', () => {
+    const long = { startedAt: '2026-12-01T00:00:00.000Z', endedAt: '2026-12-08T00:00:00.000Z' }
+    const r = run([
+      [session('smooth', long), facts({ docs: pr(5) })],
+      [session('troubled', long), facts({ docs: pr(5), correctionCount: 2, corrections: [{ ts: '', text: 'a' }, { ts: '', text: 'b' }] })],
+    ])
+    expect(r.candidates.map((c) => [c.id, c.score])).toEqual([['smooth', 75], ['troubled', 54]])
+  })
+  it('古い形の事実（errors・skills・lastReply がない）でも落ちない', () => {
+    const old = { ...facts({ docs: pr(4) }), errors: undefined, skills: undefined, lastReply: undefined, wroteMarkdown: undefined } as unknown as SessionFacts
+    expect(run([[session('old'), old]]).candidates[0]).toMatchObject({ score: 75, corrections: 0, userRejected: 0, correctionSamples: [] })
   })
   it('言い直し・ユーザーによる拒否が多いほど点数を下げ、言い直しの発言を残す', () => {
-    const pr = [doc('pr', 'https://github.com/o/r/pull/6')]
-    const at = { startedAt: '2026-12-08T02:00:00.000Z', endedAt: '2026-12-08T02:40:00.000Z' }
     const c = (text: string) => ({ ts: '2026-12-08T02:10:00.000Z', text })
     const r = run([
-      [session('clean', at), facts({ docs: pr })],
-      [session('once', at), facts({ docs: pr, correctionCount: 1, corrections: [c('そうじゃなくて、こっちです')] })],
-      [session('twice', at), facts({ docs: pr, correctionCount: 2, corrections: [c('a'), c('b')] })],
-      [session('rejected', at), facts({ docs: pr, deniedCount: 2, userRejectedCount: 2 })],
+      [session('clean', at), facts({ docs: pr(6) })],
+      [session('once', at), facts({ docs: pr(6), correctionCount: 1, corrections: [c('そうじゃなくて、こっちです')] })],
+      [session('twice', at), facts({ docs: pr(6), correctionCount: 2, corrections: [c('a'), c('b')] })],
+      [session('rejected', at), facts({ docs: pr(6), deniedCount: 2, userRejectedCount: 2 })],
     ])
     const byId = Object.fromEntries(r.candidates.map((x) => [x.id, x]))
     expect(r.candidates.map((x) => x.id)).toEqual(['clean', 'once', 'rejected', 'twice'])
-    expect([byId.clean!.score, byId.once!.score, byId.rejected!.score, byId.twice!.score]).toEqual([90, 84, 80, 76])
+    expect([byId.clean!.score, byId.once!.score, byId.rejected!.score, byId.twice!.score]).toEqual([75, 66, 59, 54])
     expect(byId.once).toMatchObject({ corrections: 1, correctionSamples: ['そうじゃなくて、こっちです'] })
     expect(byId.once!.reasons).toContain('言い直し 1 回')
     // ユーザーの拒否は「事前の拒否・ブロック」には数えない
     expect(byId.rejected!.reasons).toEqual(expect.arrayContaining(['拒否なし', 'ユーザーが拒否 2 回']))
+  })
+  it('PR もコミットもない調査でも、結論まで届いていれば（まとめの応答・Markdown の書き出し）候補に入る', () => {
+    const r = run([
+      [session('summary', at), facts({ lastReply: '調査結果をまとめます。原因は SSR の hydration です。' })],
+      [session('report', at), facts({ wroteMarkdown: true })],
+      [session('unfinished', at), facts({ lastReply: 'ファイルを読み込みます' })],
+      [session('pr-and-report', at), facts({ docs: pr(7), wroteMarkdown: true })],
+    ])
+    const byId = Object.fromEntries(r.candidates.map((x) => [x.id, x]))
+    expect(r.candidates.map((x) => x.id).sort()).toEqual(['pr-and-report', 'report', 'summary'])
+    expect(byId.summary).toMatchObject({ score: 55, researchDone: true })
+    expect(byId.summary!.reasons[0]).toBe('調査を完了（推定）')
+    expect(byId.report!.researchDone).toBe(true)
+    expect(byId['pr-and-report']).toMatchObject({ researchDone: false, score: 75 })
+  })
+  it('技術用語が出ていて、最初の依頼が具体的なほど点数が上がる', () => {
+    const p = (t: string) => ({ k: 'prompt' as const, t, ts: '', c: '' })
+    const r = run([
+      [session('plain', at), facts({ docs: [...pr(8), p('ちょっと直して')] })],
+      [session('tech', at), facts({ docs: [...pr(8), p('Nuxt の SSR で #8412 の hydration エラーが出る原因を調べて、直す方針を出して')] })],
+    ])
+    const byId = Object.fromEntries(r.candidates.map((x) => [x.id, x]))
+    expect(byId.plain!.score).toBe(75)
+    expect(byId.tech).toMatchObject({ score: 95, techTerms: ['Nuxt', 'SSR', 'hydration'] })
+    expect(byId.tech!.reasons).toEqual(expect.arrayContaining(['技術用語: Nuxt、SSR、hydration', '最初の依頼が具体的（対象を示している）']))
+  })
+})
+
+describe('findTechTerms', () => {
+  it('英字の語は前後が英字でないときだけ、日本語の語は部分一致で拾う', () => {
+    expect(findTechTerms('Vue3 と API の話。ログインは別')).toEqual(['Vue', 'API'])
+    expect(findTechTerms('rapid response')).toEqual([])
+    expect(findTechTerms('インフラとデプロイのパフォーマンス')).toEqual(expect.arrayContaining(['インフラ', 'デプロイ', 'パフォーマンス']))
+    expect(findTechTerms('vue と nuxt')).toEqual(['Vue', 'Nuxt'])
   })
 })
 

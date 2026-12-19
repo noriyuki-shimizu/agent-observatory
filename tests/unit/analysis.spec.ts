@@ -203,10 +203,10 @@ describe('buildPermissions: 拒否・エラーの一覧', () => {
 
 describe('isCorrection', () => {
   it('AI の応答を否定・訂正する短い発言を拾う', () => {
-    for (const t of ['そうじゃなくて、こっちです', 'そういう意味ではなく、一覧の話です', '意図と違います', '頼んでいないことまでやっています', '勘違いしていますよ']) expect(isCorrection(t)).toBe(true)
+    for (const t of ['そうじゃなくて、こっちです', 'そういう意味ではなく、一覧の話です', '意図と違います', '頼んでいないことまでやっています', '勘違いしていますよ', 'いや、そうではなく一覧の話です', 'やり直して', '戻して。さっきの状態で', '違う、そこじゃない']) expect(isCorrection(t)).toBe(true)
   })
   it('通常の依頼や、新しい依頼の長い説明は拾わない', () => {
-    for (const t of ['サーバを止めて env を戻して', '一覧ではなくカードで表示してください', '', '  ']) expect(isCorrection(t)).toBe(false)
+    for (const t of ['サーバを止めて env を戻して', '一覧ではなくカードで表示してください', 'いやー助かりました。次は一覧を直して', '次にこの設定を元に戻して確認する', '', '  ']) expect(isCorrection(t)).toBe(false)
     expect(isCorrection(`そうじゃない。${'長い説明'.repeat(50)}`)).toBe(false)
   })
 })

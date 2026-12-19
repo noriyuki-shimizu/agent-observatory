@@ -521,6 +521,10 @@ export interface ShareCandidate {
   prUrls: string[]
   commits: number
   skills: string[]
+  /** プロンプトに出ていた技術用語（重複なし） */
+  techTerms: string[]
+  /** PR・コミットはないが、結論まで届いた調査（推定） */
+  researchDone: boolean
 }
 
 export interface ShareCandidatesReport {
