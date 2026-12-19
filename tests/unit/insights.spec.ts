@@ -5,7 +5,7 @@ import type { FactSet } from '../../server/utils/analysis'
 import { FactsBuilder, mcpServerOf, slashCommandOf, type SessionFacts } from '../../server/utils/facts'
 import { buildFailures, buildInsights, buildMcp, buildRepeatedPrompts, buildSkills, isRegularHour, promptKey } from '../../server/utils/insights'
 import { buildShareCandidates } from '../../server/utils/share-candidates'
-import { findTechTerms } from '../../server/utils/tech-terms'
+import { findTechTerms, TECH_TERMS } from '../../server/utils/tech-terms'
 import { buildPreview, parseBundle, registerPrompt, replaceHome, toBundleTask } from '../../server/utils/schedule-transfer'
 import { describeMcpServer, diffConfigs, parseDescription } from '../../server/utils/repo-config'
 
@@ -269,6 +269,11 @@ describe('buildShareCandidates', () => {
     expect(byId.tech).toMatchObject({ score: 95, techTerms: ['Nuxt', 'SSR', 'hydration'] })
     expect(byId.tech!.reasons).toEqual(expect.arrayContaining(['技術用語: Nuxt、SSR、hydration', '最初の依頼が具体的（対象を示している）']))
   })
+  it('スキルの本文（自動展開）と URL は、技術用語に数えない', () => {
+    const p = (t: string) => ({ k: 'prompt' as const, t, ts: '', c: '' })
+    const r = run([[session('s', at), facts({ docs: [...pr(9), p('Base directory for this skill: /x\nVue と Nuxt と SSR と Docker'), p('この https://example.com/a の件、ちょっと直して')] })]])
+    expect(r.candidates[0]).toMatchObject({ techTerms: [], score: 75 })
+  })
 })
 
 describe('findTechTerms', () => {
@@ -277,6 +282,17 @@ describe('findTechTerms', () => {
     expect(findTechTerms('rapid response')).toEqual([])
     expect(findTechTerms('インフラとデプロイのパフォーマンス')).toEqual(expect.arrayContaining(['インフラ', 'デプロイ', 'パフォーマンス']))
     expect(findTechTerms('vue と nuxt')).toEqual(['Vue', 'Nuxt'])
+  })
+  it('基本から応用まで、フロント・バック・インフラ・設計の語を拾う', () => {
+    const terms = findTechTerms('Core Web Vitals の INP を改善し、N+1 クエリと Kubernetes の readiness probe、CQRS の設計も見直す。SQL injection 対策と blue-green deployment')
+    expect(terms).toEqual(expect.arrayContaining(['Web Vitals', 'INP', 'N+1', 'Kubernetes', 'CQRS', 'SQL injection', 'blue-green deployment']))
+  })
+  it('ふつうの語に混ざりやすい語や、基本操作は拾わない', () => {
+    expect(findTechTerms('Please use the edge of the page and commit it. コミットしてブランチを切る')).toEqual([])
+  })
+  it('一覧に同じ語が重複して載っていない（大文字小文字を除く）', () => {
+    const lower = TECH_TERMS.map((t) => t.toLowerCase())
+    expect(new Set(lower).size).toBe(lower.length)
   })
 })
 
