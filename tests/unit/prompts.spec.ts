@@ -11,6 +11,7 @@ const turn = (id: string, prompt: string, extra: Partial<Turn> = {}): Turn => ({
   isSystem: false,
   steps: [],
   usage: { input: 0, output: 0, cacheRead: 0, cacheCreate: 0, thinking: 0 },
+  calls: 0,
   toolCounts: {},
   ...extra,
 })

@@ -107,6 +107,7 @@ button.danger:hover { border-color: var(--err); color: var(--err); }
 .turn__meta { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
 .turn__steps { padding: 6px 14px; }
 .turn__foot { padding: 8px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.turn__tokens { display: flex; gap: 14px; flex-wrap: wrap; padding-top: 0; border-top: 0; }
 .step { padding: 6px 0; border-bottom: 1px dashed var(--line); }
 .step:last-child { border-bottom: 0; }
 .step--text { white-space: pre-wrap; word-break: break-word; }

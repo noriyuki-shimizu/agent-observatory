@@ -149,6 +149,7 @@ export function buildTranscript(entries: Iterable<any>, options: BuildOptions = 
       isSystem,
       steps: [],
       usage: emptyUsage(),
+      calls: 0,
       toolCounts: {},
     }
     turns.push(turn)
@@ -257,6 +258,7 @@ export function buildTranscript(entries: Iterable<any>, options: BuildOptions = 
   let total = emptyUsage()
   for (const { turn, usage } of usageByKey.values()) {
     turn.usage = addUsage(turn.usage, usage)
+    turn.calls += 1
     total = addUsage(total, usage)
   }
 

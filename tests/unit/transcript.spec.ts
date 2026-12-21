@@ -52,6 +52,22 @@ describe('buildTranscript', () => {
     expect(result.stats.usage.thinking).toBe(40)
   })
 
+  it('ターンごとに、応答の回数と内訳（新規の入力・キャッシュ読取・出力）を持つ。同じ応答 id は 1 回と数える', () => {
+    const u1 = { input_tokens: 10, cache_read_input_tokens: 1000, output_tokens: 5 }
+    const u2 = { input_tokens: 20, cache_read_input_tokens: 3000, cache_creation_input_tokens: 200, output_tokens: 7 }
+    const result = buildTranscript([
+      user('一つ目', '2026-01-01T00:00:00.000Z'),
+      assistant([{ type: 'text', text: 'a' }], '2026-01-01T00:00:01.000Z', 'r1', u1),
+      assistant([{ type: 'text', text: 'a2' }], '2026-01-01T00:00:02.000Z', 'r1', u1),
+      assistant([{ type: 'text', text: 'b' }], '2026-01-01T00:00:03.000Z', 'r2', u2),
+      user('二つ目', '2026-01-01T00:00:10.000Z'),
+    ])
+
+    expect(result.turns[0]!.calls).toBe(2)
+    expect(result.turns[0]!.usage).toMatchObject({ input: 30, cacheRead: 4000, cacheCreate: 200, output: 12 })
+    expect(result.turns[1]!.calls).toBe(0)
+  })
+
   it('エラー結果と編集ファイルを集計し、シークレットは伏せる', () => {
     const result = buildTranscript([
       user('x', '2026-01-01T00:00:00.000Z'),

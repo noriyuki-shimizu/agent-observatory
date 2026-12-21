@@ -11,9 +11,9 @@ const detail = (): SessionDetail => ({
   subagents: [],
   agentFile: null,
   turns: [
-    { id: 't0', ts: '', endTs: '', prompt: '<system-reminder>x</system-reminder>', promptTruncated: false, isSystem: true, steps: [], usage, toolCounts: {} },
+    { id: 't0', ts: '', endTs: '', prompt: '<system-reminder>x</system-reminder>', promptTruncated: false, isSystem: true, steps: [], usage, calls: 0, toolCounts: {} },
     {
-      id: 't1', ts: '', endTs: '', prompt: 'ログインを直して\n詳しくは issue 参照', promptTruncated: false, isSystem: false, usage, toolCounts: {},
+      id: 't1', ts: '', endTs: '', prompt: 'ログインを直して\n詳しくは issue 参照', promptTruncated: false, isSystem: false, usage, calls: 1, toolCounts: {},
       steps: [
         { id: 's0', ts: '', kind: 'thinking', text: '考え中' },
         { id: 's1', ts: '', kind: 'text', text: '直します' },

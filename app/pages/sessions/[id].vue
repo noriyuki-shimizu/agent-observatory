@@ -6,18 +6,26 @@ const id = computed(() => String(route.params.id))
 const agent = computed(() => (typeof route.query.agent === 'string' ? route.query.agent : ''))
 const limit = ref(30)
 
+/** 並び順: 新しい順（既定）・古い順（?order=asc）・トークンが多い順（?order=tokens。実行の流れのみ） */
+type Order = 'desc' | 'asc' | 'tokens'
+const order = computed<Order>(() => (route.query.order === 'asc' ? 'asc' : route.query.order === 'tokens' ? 'tokens' : 'desc'))
+// トークンが多い順は、読み込んだ範囲の中でしか並べられないため、上限いっぱいまで読み込む
+const fetchLimit = computed(() => (order.value === 'tokens' ? 500 : limit.value))
+
 const { data, error, refresh } = await useFetch<SessionDetail>(() => `/api/sessions/${id.value}`, {
-  query: { agent, limit },
-  watch: [agent, limit],
+  query: { agent, limit: fetchLimit },
+  watch: [agent, fetchLimit],
 })
 
 /** 表示の切り替え。URL（?view=prompts）に持たせて、共有・再読み込みしても同じ表示にする */
 const view = computed<'flow' | 'prompts'>(() => (route.query.view === 'prompts' ? 'prompts' : 'flow'))
 const viewLink = (v: 'flow' | 'prompts') => ({ path: route.path, query: { ...route.query, view: v === 'prompts' ? 'prompts' : undefined } })
-/** 並び順。新しい順（既定）か古い順か。古い順のときだけ URL に（?order=asc）持たせて、共有・再読み込みしても同じ並びにする */
-const newestFirst = computed(() => route.query.order !== 'asc')
-const toggleOrder = () => navigateTo({ path: route.path, query: { ...route.query, order: newestFirst.value ? 'asc' : undefined } }, { replace: true })
+const setOrder = (o: Order) => navigateTo({ path: route.path, query: { ...route.query, order: o === 'desc' ? undefined : o } }, { replace: true })
+/** プロンプトの一覧は、時刻の順だけ（トークンが多い順は新しい順として扱う） */
+const newestFirst = computed(() => order.value !== 'asc')
+const toggleOrder = () => setOrder(newestFirst.value ? 'asc' : 'desc')
 const inOrder = <T,>(items: readonly T[]): T[] => (newestFirst.value ? [...items].reverse() : [...items])
+const turnTotal = (u: SessionDetail['turns'][number]['usage']) => u.input + u.cacheCreate + u.cacheRead + u.output
 // プロンプトは、タブを開いたときだけ全件を取得する（実行の流れは 30 ターンずつなので、全件を通しで見るため）
 const { data: promptData, refresh: refreshPrompts } = await useAsyncData<SessionPrompts | null>(
   () => `prompts-${id.value}-${agent.value}-${view.value}`,
@@ -35,7 +43,10 @@ const shownPrompts = computed(() => {
   const all = promptData.value?.prompts ?? []
   return inOrder(q ? all.filter((p) => p.text.toLowerCase().includes(q)) : all)
 })
-const shownTurns = computed(() => inOrder(data.value?.turns ?? []))
+const shownTurns = computed(() => {
+  const turns = data.value?.turns ?? []
+  return order.value === 'tokens' ? [...turns].sort((a, b) => turnTotal(b.usage) - turnTotal(a.usage)) : inOrder(turns)
+})
 /** 全件（絞り込み中は表示中のもの）を、番号と時刻つきの Markdown にして、そのまま貼れる形にする */
 const promptsMarkdown = computed(() =>
   shownPrompts.value
@@ -108,11 +119,16 @@ const currentAgent = computed(() => data.value?.subagents.find((a) => a.file ===
       <div v-if="view === 'flow'">
         <h2>実行の流れ（{{ data.turns.length }} / {{ data.totalTurns }} ターン）</h2>
         <div class="toolbar">
-          <button type="button" :aria-pressed="newestFirst" @click="toggleOrder">{{ newestFirst ? '新しい順（古い順に戻す）' : '古い順（新しい順にする）' }}</button>
-          <button v-if="hasMore && !newestFirst" type="button" @click="limit += 30">さらに前の 30 ターンを読み込む</button>
+          <select :value="order" aria-label="実行の流れの並び順" @change="setOrder(($event.target as HTMLSelectElement).value as Order)">
+            <option value="desc">新しい順</option>
+            <option value="asc">古い順</option>
+            <option value="tokens">トークンが多い順</option>
+          </select>
+          <button v-if="hasMore && order === 'asc'" type="button" @click="limit += 30">さらに前の 30 ターンを読み込む</button>
         </div>
+        <p v-if="order === 'tokens'" class="sub">新規の入力・キャッシュ読取・出力の合計が多い順です（読み込めるのは最大 500 ターンまで）。</p>
         <TurnCard v-for="t in shownTurns" :key="t.id" :turn="t" :session-id="id" />
-        <button v-if="hasMore && newestFirst" type="button" style="margin-bottom: 14px" @click="limit += 30">さらに前の 30 ターンを読み込む</button>
+        <button v-if="hasMore && order === 'desc'" type="button" style="margin-bottom: 14px" @click="limit += 30">さらに前の 30 ターンを読み込む</button>
         <p v-if="data.turns.length === 0" class="empty">記録がありません</p>
       </div>
 

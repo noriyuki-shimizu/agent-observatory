@@ -47,6 +47,8 @@ export interface Turn {
   isSystem: boolean
   steps: Step[]
   usage: TokenUsage
+  /** このターンで、モデルが応答した回数（1 回ごとに、それまでの会話全体を読み直す） */
+  calls: number
   toolCounts: Record<string, number>
 }
 

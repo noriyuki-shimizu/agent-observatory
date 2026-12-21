@@ -2,6 +2,9 @@
 import type { Turn } from '~~/shared/types'
 
 defineProps<{ turn: Turn; sessionId: string }>()
+
+/** 新規の入力（キャッシュへの書き込み分を含む） */
+const freshInput = (u: Turn['usage']) => u.input + u.cacheCreate
 </script>
 
 <template>
@@ -42,6 +45,12 @@ defineProps<{ turn: Turn; sessionId: string }>()
       <span v-for="(n, name) in turn.toolCounts" :key="name" class="chip">{{ toolLabel(String(name)) }} ×{{ n }}</span>
       <span v-if="turn.usage.output">出力 {{ formatTokens(turn.usage.output) }} tok</span>
       <span v-if="turn.usage.thinking"> · うち思考 {{ formatTokens(turn.usage.thinking) }}</span>
+    </div>
+    <div v-if="turn.calls" class="turn__foot turn__tokens" :title="`応答 ${turn.calls} 回。応答のたびに、それまでの会話全体をキャッシュから読み直すため、キャッシュ読取は「応答の回数 × 会話の長さ」で増えます`">
+      <span>応答 {{ turn.calls }} 回</span>
+      <span>新規の入力 {{ formatTokens(freshInput(turn.usage)) }}</span>
+      <span>キャッシュ読取 {{ formatTokens(turn.usage.cacheRead) }}</span>
+      <span>出力 {{ formatTokens(turn.usage.output) }}</span>
     </div>
   </section>
 </template>

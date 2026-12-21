@@ -81,12 +81,13 @@ const rows = (b: UsageBucket[]) => b.slice(0, 12)
 
       <section class="card">
         <h2>トークンの多いセッション（上位 10）</h2>
+        <p class="sub">セッション名を押すと、そのセッションの実行の流れを、トークンが多いターンから順に開きます（応答の回数・新規の入力・キャッシュ読取・出力の内訳つき）。</p>
         <table class="table">
           <thead><tr><th>セッション</th><th class="num">出力</th><th class="num">新規の入力</th><th class="num">キャッシュ読取</th></tr></thead>
           <tbody>
             <tr v-for="s in data.topSessions" :key="s.id">
               <td>
-                <NuxtLink :to="`/sessions/${s.id}`" class="cell-title">{{ s.title }}</NuxtLink>
+                <NuxtLink :to="{ path: `/sessions/${s.id}`, query: { order: 'tokens' } }" class="cell-title">{{ s.title }}</NuxtLink>
                 <div v-if="s.scheduledTask" class="cell-sub">⏱ {{ s.scheduledTask }}</div>
               </td>
               <td class="num">{{ formatTokens(s.usage.output) }}</td>
