@@ -263,3 +263,9 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .pick__row--skill .pick__state { justify-self: end; white-space: nowrap; }
 .file-block { margin: 10px 0 14px; }
 .path-chip { margin-right: 8px; }
+
+.term-share { white-space: nowrap; width: 50%; }
+.term-share__bar { display: inline-block; width: calc(100% - 4em); height: 8px; margin-right: 8px; background: var(--line); border-radius: 4px; overflow: hidden; vertical-align: middle; }
+.term-share__bar > span { display: block; height: 100%; background: #5b83c4; }
+.term-chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.term-chips li { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12px; }

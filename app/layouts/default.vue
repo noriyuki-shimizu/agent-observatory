@@ -34,6 +34,7 @@ const groups: Array<{ label: string; items: Array<{ to: string; label: string; i
     label: '分析・改善',
     items: [
       { to: '/usage', label: '使用量', icon: 'usage' },
+      { to: '/terms', label: '技術用語', icon: 'terms' },
       { to: '/permissions', label: '権限の分析', icon: 'permissions' },
       { to: '/insights', label: '利用の改善', icon: 'insights' },
       { to: '/repo-config', label: '設定の比較', icon: 'compare' },

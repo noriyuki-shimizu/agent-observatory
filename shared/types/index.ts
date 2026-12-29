@@ -632,3 +632,47 @@ export interface SkillPreview {
   skipped: Array<{ id: string; reason: string }>
   exportedAt: string
 }
+
+export type TermCategory = 'frontend' | 'backend' | 'infra' | 'design' | 'security' | 'ai'
+
+export interface TermStat {
+  term: string
+  category: TermCategory
+  count: number
+  /** その語が出たセッション数 */
+  sessions: number
+}
+
+export interface TermWeek {
+  /** 週の月曜日（YYYY-MM-DD） */
+  week: string
+  /** その週に使った用語の種類数 */
+  vocabulary: number
+  count: number
+  prompts: number
+}
+
+export interface TermRepository {
+  key: string
+  label: string
+  vocabulary: number
+  count: number
+  prompts: number
+  top: string[]
+}
+
+export interface TermReport {
+  days: number
+  from: string
+  to: string
+  sessions: number
+  prompts: number
+  vocabulary: number
+  count: number
+  terms: TermStat[]
+  categories: { category: TermCategory; vocabulary: number; count: number }[]
+  weeks: TermWeek[]
+  /** 残っている記録の範囲で、この期間に初めて使った用語（新しい順） */
+  firstUsed: { term: string; category: TermCategory; day: string }[]
+  repositories: TermRepository[]
+}

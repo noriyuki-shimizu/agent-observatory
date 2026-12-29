@@ -10,8 +10,8 @@
  * 出典: 最初の部分は手書き。「追加」の部分は、MDN・Kubernetes・CNCF の用語集と Qiita の人気タグ（実際に取得）、
  * およびフロントエンド・バックエンド・インフラ・設計の各分野で作った一覧を、重複と誤検出しやすい語を除いて統合したもの。
  */
-export const TECH_TERMS: readonly string[] = [
-  // フロントエンド
+// フロントエンド
+export const FRONTEND_TERMS: readonly string[] = [
   'Vue', 'Nuxt', 'React', 'Next.js', 'Svelte', 'Angular', 'TypeScript', 'JavaScript', 'SCSS', 'Sass', 'CSS', 'HTML', 'DOM', 'Vite', 'Webpack',
   'Vitest', 'Jest', 'Playwright', 'Storybook', 'Pinia', 'Vuex', 'Tailwind', 'ESLint', 'Stylelint', 'Prettier', 'SSR', 'SSG', 'SPA',
   'ハイドレーション', 'hydration', 'レンダリング', 'コンポーネント', 'リアクティブ', 'composable', 'Composition API', 'a11y', 'アクセシビリティ', 'WAI-ARIA', 'ARIA',
@@ -68,7 +68,10 @@ export const TECH_TERMS: readonly string[] = [
   'details要素', 'Declarative Shadow DOM', 'import maps', 'ImportMap', 'Speculation Rules', 'Anchor Positioning', 'Histoire', 'Playroom', 'ヘッドレスUI',
   'Headless UI', 'Radix', 'shadcn/ui', 'Vuetify', 'Element Plus', 'Nuxt UI', 'PrimeVue', 'Material Design', 'Bootstrap', 'Figma', 'Figma Variables',
   'Dev Mode', 'Zeroheight', 'Style Dictionary', 'スタイルガイド', 'コンポーネントカタログ',
-  // バックエンド・データベース
+]
+
+// バックエンド・データベース
+export const BACKEND_TERMS: readonly string[] = [
   'MongoDB', 'Mongoose', 'SQLite', 'MariaDB', 'Oracle', 'Cassandra', 'Elasticsearch', 'OpenSearch', 'Memcached', 'Aurora', 'RDS', 'Firestore',
   'Supabase', 'Neo4j', 'ClickHouse', 'Kafka', 'RabbitMQ', 'SQS', 'SNS', 'Pub/Sub', 'NATS', 'Celery', 'Sidekiq', 'BullMQ',
   'Golang', 'Rust', 'Scala', 'Elixir', 'Perl', 'Deno', 'Bun', 'NestJS', 'Fastify', 'Koa', 'Hono', 'Django', 'Flask', 'Actix', 'Axum', 'Tokio',
@@ -99,7 +102,10 @@ export const TECH_TERMS: readonly string[] = [
   'ディザスタリカバリ', 'スナップショット', 'ベンダーロックイン',
   'API', 'REST', 'GraphQL', 'gRPC', 'WebSocket', 'SQL', 'MySQL', 'PostgreSQL', 'DynamoDB', 'Redis', 'ORM', 'Node.js', 'Python', 'Laravel', 'PHP', 'Rails', 'Ruby', 'Java', 'Kotlin', 'Spring', 'FastAPI',
   'マイグレーション', 'トランザクション', 'インデックス', 'N+1', 'クエリ', 'バッチ', 'キュー', 'ミドルウェア', '認証', '認可', 'OAuth', 'JWT', 'セッション管理', 'ページネーション', '冪等',
-  // インフラ・クラウド・運用
+]
+
+// インフラ・クラウド・運用
+export const INFRA_TERMS: readonly string[] = [
   'bash', 'zsh', 'シェルスクリプト', 'systemd', 'systemctl', 'journalctl', 'crontab', 'SSH', 'SCP', 'rsync', 'sudo', 'chmod', 'chown', 'iptables',
   'firewalld', 'SELinux', 'tmux', 'Ubuntu', 'Debian', 'CentOS', 'Alpine', 'Amazon Linux', 'デーモン', 'カーネル', 'inode', 'ファイルディスクリプタ', 'OOMキラー', 'スワップ',
   'ロードアベレージ', 'CPU使用率', 'tcpdump', 'strace', 'lsof', 'netstat', 'traceroute', 'curl', 'wget', 'フォワードプロキシ', 'ALB', 'NLB', 'ELB', 'Route53', 'キープアライブ',
@@ -127,7 +133,10 @@ export const TECH_TERMS: readonly string[] = [
   'Fly.io', 'Backstage', 'プラットフォームエンジニアリング', 'DevOps', 'DevSecOps', 'DORA', 'デプロイ頻度', 'リードタイム', '変更失敗率',
   'Docker', 'Kubernetes', 'k8s', 'Terraform', 'AWS', 'GCP', 'Azure', 'CloudFront', 'CloudWatch', 'ECS', 'ECR', 'Lambda', 'S3', 'BigQuery', 'nginx', 'CDN', 'DNS', 'TLS', 'SSL', 'VPN',
   'CI/CD', 'CircleCI', 'GitHub Actions', 'デプロイ', 'インフラ', 'ロールバック', 'モニタリング', 'オブザーバビリティ', 'Datadog', 'Sentry', 'スケーリング', 'メモリリーク',
-  // 設計・品質・セキュリティ・AI・データ
+]
+
+// 設計・品質・セキュリティ・AI・データ
+export const DESIGN_TERMS: readonly string[] = [
   'Hexagonal Architecture', 'ポートアンドアダプター', 'Clean Architecture', 'ドメインイベント', 'Domain Event', 'Value Object', 'Repository Pattern', 'ユビキタス言語',
   '境界づけられたコンテキスト', 'Bounded Context', '腐敗防止層', 'Anti-Corruption Layer', 'ドメインサービス', 'ストラテジパターン', 'Strategy Pattern', 'オブザーバーパターン',
   'Observer Pattern', 'アダプタパターン', 'ファサード', 'ビルダーパターン', 'ファクトリメソッド', 'テンプレートメソッド', 'GoF', 'Dependency Injection', '制御の反転', 'Inversion of Control',
@@ -152,7 +161,10 @@ export const TECH_TERMS: readonly string[] = [
   '強化学習', '特徴量エンジニアリング', 'MLOps', 'LLMOps', 'データドリフト', '再現率', '適合率', '混同行列', 'データマート', 'ELT', 'データリネージ', 'データカタログ', 'データガバナンス', 'マスタデータ',
   'データクレンジング', '名寄せ', 'スタースキーマ', 'ストリーム処理', 'バッチ処理', 'データ契約', '匿名化', '仮名化', 'PII',
   'アーキテクチャ', 'リファクタ', 'テスト', 'パフォーマンス', 'セキュリティ', '脆弱性', 'XSS', 'CSRF', 'CORS', 'ADR', 'DDD', 'SOLID', 'デザインパターン', '依存関係', 'カバレッジ', 'E2E', 'TDD',
-  // 出典から取得（MDN・Kubernetes・CNCF の用語集）
+]
+
+// 出典から取得（MDN・Kubernetes・CNCF の用語集）
+export const GLOSSARY_TERMS: readonly string[] = [
   'accessibility tree', 'accessible name', 'ajax', 'bfcache', 'call stack', 'certificate authority', 'cipher suite', 'cross-site scripting', 'crud',
   'denial of service', 'digital signature', 'DNS over HTTPS', 'first contentful paint', 'first input delay', 'garbage collection',
   'graceful degradation', 'hash function', 'head-of-line blocking', 'hoisting', 'idempotent', 'jank', 'just-in-time compilation', 'lazy load',
@@ -171,7 +183,10 @@ export const TECH_TERMS: readonly string[] = [
   'microservices architecture', 'multitenancy', 'mutual TLS', 'platform engineering', 'policy as code', 'role-based access control', 'scalability',
   'security chaos engineering', 'self-healing', 'service discovery', 'service mesh', 'shift left', 'site reliability engineering', 'stateful apps',
   'stateless apps', 'vertical scaling', 'virtual machine', 'virtualization', 'zero trust', 'version control',
-  // 出典から取得（Qiita の人気タグ）
+]
+
+// 出典から取得（Qiita の人気タグ）
+export const QIITA_TERMS: readonly string[] = [
   'iOS', 'Android', 'Vue.js', '生成AI', 'GoogleCloud',
   'Flutter', 'DeepLearning', 'WordPress', 'Firebase', 'jQuery', 'SpringBoot', 'PowerShell',
   'ShellScript', 'アルゴリズム', 'フロントエンド', 'IoT', 'GitHubActions', 'Databricks', 'OpenCV', 'Gemini', 'TensorFlow', 'OpenAI', 'pandas',
@@ -185,6 +200,8 @@ export const TECH_TERMS: readonly string[] = [
   'OpenSSL', 'JupyterNotebook', 'SaaS', 'ASP.NET_Core', 'cognito', 'GithubPages', 'NewRelic', 'Bitcoin', 'CoffeeScript', 'archLinux', 'stripe',
   'expo', 'proxmox', 'mqtt', 'GoogleMapsAPI', 'PHPUnit',
 ]
+
+export const TECH_TERMS: readonly string[] = [...FRONTEND_TERMS, ...BACKEND_TERMS, ...INFRA_TERMS, ...DESIGN_TERMS, ...GLOSSARY_TERMS, ...QIITA_TERMS]
 
 const PLAIN = /^[A-Za-z][A-Za-z0-9]*$/
 const ASCII_ONLY = /^[\x20-\x7e]+$/
@@ -212,4 +229,27 @@ export function findTechTerms(text: string): string[] {
   }
   for (const o of others) if (o.re.test(text)) found.add(o.term)
   return [...found]
+}
+
+/** 長い語から順に照合する（`Shadow DOM` を数えたら、その中の `DOM` は数えない） */
+const byLength = [...others].sort((a, b) => b.term.length - a.term.length).map((o) => ({ term: o.term, re: o.re, all: new RegExp(o.re.source, 'gi') }))
+
+/** テキストに出てくる技術用語と、その回数。重なる語は、長いほうだけを数える */
+export function countTechTerms(text: string): Map<string, number> {
+  const counts = new Map<string, number>()
+  const bump = (term: string, n: number) => counts.set(term, (counts.get(term) ?? 0) + n)
+  let rest = text
+  for (const o of byLength) {
+    if (!o.re.test(rest)) continue
+    rest = rest.replace(o.all, () => {
+      bump(o.term, 1)
+      return ' '
+    })
+  }
+  for (const m of rest.matchAll(WORD)) {
+    const w = m[0].toLowerCase()
+    const hit = plain.get(w) ?? plain.get(w.replace(/[0-9]+$/, ''))
+    if (hit) bump(hit, 1)
+  }
+  return counts
 }

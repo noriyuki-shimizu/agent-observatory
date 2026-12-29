@@ -274,6 +274,20 @@ describe('buildShareCandidates', () => {
     const r = run([[session('s', at), facts({ docs: [...pr(9), p('Base directory for this skill: /x\nVue と Nuxt と SSR と Docker'), p('この https://example.com/a の件、ちょっと直して')] })]])
     expect(r.candidates[0]).toMatchObject({ techTerms: [], score: 75 })
   })
+
+  it('会話の自動要約は、技術用語と最初の依頼に数えない', () => {
+    const facts = emptyFacts({
+      toolCounts: { Bash: 5 },
+      docs: [
+        promptDoc('This session is being continued from a previous conversation. Vue Nuxt TypeScript の `app.vue` を直した', '2026-12-08T01:00:00.000Z'),
+        promptDoc('続けて', '2026-12-08T01:01:00.000Z'),
+        { k: 'commit' as const, t: 'fix', ts: '2026-12-08T01:02:00.000Z', c: '' },
+      ],
+    })
+    const [c] = run([[session('a'), facts]]).candidates
+    expect(c!.techTerms).toEqual([])
+    expect(c!.reasons).not.toContain('最初の依頼が具体的（対象を示している）')
+  })
 })
 
 describe('findTechTerms', () => {

@@ -1,6 +1,7 @@
 import type { ShareCandidate, ShareCandidatesReport } from '~~/shared/types'
 import type { ResolvedPeriod } from '~~/shared/utils/period'
 import type { FactSet } from './analysis'
+import { CONTINUATION, SKILL_EXPANSION } from './facts'
 import { findTechTerms } from './tech-terms'
 
 /** これより少ないツール呼び出しのセッションは、手順の見本にならない */
@@ -33,8 +34,6 @@ const SPECIFIC_TARGET_POINTS = 4
 const LONG_MINUTES = 1440
 const LONG_TOOL_CALLS = 600
 
-/** スキルを呼び出したときに、自動で展開されるスキル本文（あなたが書いた依頼ではない） */
-const SKILL_EXPANSION = /^Base directory for this skill/
 const URL_TEXT = /https?:\/\/\S+/g
 
 /** 最後の応答が、調べた結果をまとめている形か（結論・原因・まとめの語、または見出し） */
@@ -70,8 +69,8 @@ export function buildShareCandidates(set: FactSet, period: ResolvedPeriod): Shar
     const errorRate = errors / toolCalls
     const skills = Object.keys(facts.skills ?? {}).map((k) => k.replace(/^(skill|command):/, ''))
     const uniqueSkills = [...new Set(skills)]
-    // 技術用語は、あなた自身の言葉から数える。スキルの本文（自動で展開される指示）と URL（`https` など）は除く
-    const prompts = facts.docs.filter((d) => d.k === 'prompt' && !SKILL_EXPANSION.test(d.t)).map((d) => d.t.replace(URL_TEXT, ' '))
+    // 技術用語は、あなた自身の言葉から数える。スキルの本文（自動で展開される指示）、会話の自動要約、URL（`https` など）は除く
+    const prompts = facts.docs.filter((d) => d.k === 'prompt' && !SKILL_EXPANSION.test(d.t) && !CONTINUATION.test(d.t)).map((d) => d.t.replace(URL_TEXT, ' '))
     const techTerms = findTechTerms(prompts.join('\n'))
 
     const reasons: string[] = []

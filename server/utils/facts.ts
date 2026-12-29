@@ -1,6 +1,8 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { DocKind, FailureCause, TokenUsage } from '~~/shared/types'
+import { toDay } from '~~/shared/utils/period'
+import { countTechTerms } from './tech-terms'
 import { dataDir } from './paths'
 import { safeText } from './redact'
 import { emptyUsage, FILE_EDIT_TOOLS, isSystemText, resultText, summarizeTool } from './transcript'
@@ -48,6 +50,8 @@ export interface SessionFacts {
   /** 拒否・エラーの全件数。failed の件数がこれより少なければ、上限で切っている */
   failedCount: number
   docs: FactDoc[]
+  /** 日付ごとの、自分の依頼の件数と技術用語の回数（本文は切り詰めずに数える） */
+  termDays?: Record<string, TermDay>
   /** スキル（Skill ツール）とスラッシュコマンドの呼び出し回数。キーは `skill:名前` / `command:名前` */
   skills: Record<string, number>
   /** MCP サーバーごとの呼び出し数とエラー数 */
@@ -81,6 +85,17 @@ export function mcpServerOf(tool: string): string | null {
 const DOC_LIMITS: Record<DocKind, number> = { prompt: 200, reply: 250, tool: 300, file: 200, commit: 60, pr: 30 }
 const DOC_TEXT_MAX = 200
 const CONTEXT_MAX = 160
+/** スキルを呼び出したときに、自動で展開されるスキル本文（自分が書いた依頼ではない） */
+export const SKILL_EXPANSION = /^Base directory for this skill/
+const URL_TEXT = /https?:\/\/\S+/g
+const CODE_BLOCK = /```[\s\S]*?```/g
+/** 会話が長くなったときに自動で入る要約。自分が書いた依頼ではない */
+export const CONTINUATION = /^\s*This session is being continued/i
+
+export interface TermDay {
+  prompts: number
+  terms: Record<string, number>
+}
 const LAST_REPLY_MAX = 800
 const FAILED_MAX = 200
 const CORRECTIONS_MAX = 20
@@ -172,6 +187,7 @@ export class FactsBuilder {
   private lastReply = ''
   private wroteMarkdown = false
   private readonly docs: FactDoc[] = []
+  private readonly termDays: Record<string, TermDay> = {}
   private readonly counts: Record<DocKind, number> = { prompt: 0, reply: 0, tool: 0, file: 0, commit: 0, pr: 0 }
   private readonly files = new Set<string>()
   private readonly pending = new Map<string, { name: string; summary: string; command: string; ts: string }>()
@@ -203,6 +219,16 @@ export class FactsBuilder {
     }
     this.lastPrompt = oneLine(text, CONTEXT_MAX)
     this.addDoc('prompt', text, ts)
+    this.addTerms(text, ts)
+  }
+
+  private addTerms(text: string, ts: string) {
+    const time = Date.parse(ts)
+    if (Number.isNaN(time) || SKILL_EXPANSION.test(text) || CONTINUATION.test(text)) return
+    const day = (this.termDays[toDay(time)] ??= { prompts: 0, terms: {} })
+    day.prompts++
+    // 貼り付けたコードと URL（`https` など）の中の語は数えない
+    for (const [term, n] of countTechTerms(text.replace(CODE_BLOCK, ' ').replace(URL_TEXT, ' '))) day.terms[term] = (day.terms[term] ?? 0) + n
   }
 
   private addUser(e: any, ts: string) {
@@ -319,6 +345,7 @@ export class FactsBuilder {
       correctionCount: this.correctionCount,
       failedCount: this.failedCount,
       docs: this.docs,
+      termDays: this.termDays,
       skills: this.skills,
       mcp: this.mcp,
       errors: this.errors,
@@ -341,7 +368,7 @@ interface CacheEntry {
   size: number
   facts: SessionFacts
 }
-const CACHE_VERSION = 8
+const CACHE_VERSION = 10
 const cache = new Map<string, CacheEntry>()
 let loaded: Promise<void> | null = null
 let saveTimer: ReturnType<typeof setTimeout> | undefined

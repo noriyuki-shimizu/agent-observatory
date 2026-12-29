@@ -2,6 +2,7 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import type { Repository, SessionDetail, SessionPrompts, SessionSource, SessionSummary, SubagentInfo } from '~~/shared/types'
 import { overlapsPeriod, resolvePeriod, type ResolvedPeriod } from '~~/shared/utils/period'
+import { CONTINUATION, SKILL_EXPANSION } from './facts'
 import { readJsonl, readTailLines } from './jsonl'
 import { projectsDir } from './paths'
 import { buildPromptList } from './prompts'
@@ -12,6 +13,8 @@ import { buildTranscript } from './transcript'
 /** 最終更新からこの時間以内なら「実行中」とみなす */
 const RUNNING_WINDOW_MS = 90_000
 const HEAD_MAX_LINES = 200
+/** 自動の会話要約やスキル本文で始まるセッションは、自分の最初の依頼が後ろにあるため、ここまで読み進める */
+const GENERATED_HEAD_MAX_LINES = 2000
 const ID_PATTERN = /^[A-Za-z0-9_-]+$/
 const AGENT_FILE_PATTERN = /^agent-[A-Za-z0-9_-]+\.jsonl$/
 
@@ -149,12 +152,13 @@ async function listCodeSessionFiles(): Promise<SessionFile[]> {
   return files
 }
 
-async function readHead(path: string): Promise<Head> {
+export async function readHead(path: string): Promise<Head> {
   const head: Head = { cwd: '', gitBranch: '', entrypoint: '', firstPrompt: '', startedAt: '', scheduledTask: '' }
   let lines = 0
   let sawFirstUser = false
+  let generated = false
   for await (const e of readJsonl(path, (l) => l.includes('"cwd"') || l.includes('"type":"user"'))) {
-    if (++lines > HEAD_MAX_LINES) break
+    if (++lines > (generated ? GENERATED_HEAD_MAX_LINES : HEAD_MAX_LINES)) break
     if (!head.startedAt && e.timestamp) head.startedAt = e.timestamp
     if (!head.cwd && e.cwd) {
       head.cwd = e.cwd
@@ -169,7 +173,9 @@ async function readHead(path: string): Promise<Head> {
         sawFirstUser = true
         head.scheduledTask = parseScheduledTask(text)
       }
-      if (!head.firstPrompt && text && !text.trimStart().startsWith('<')) head.firstPrompt = text
+      // 会話の自動要約とスキル本文は、自分が書いた依頼ではないので飛ばす
+      if (!head.firstPrompt && text && (CONTINUATION.test(text) || SKILL_EXPANSION.test(text))) generated = true
+      else if (!head.firstPrompt && text && !text.trimStart().startsWith('<')) head.firstPrompt = text
     }
     if (head.cwd && (head.firstPrompt || head.scheduledTask)) break
   }
