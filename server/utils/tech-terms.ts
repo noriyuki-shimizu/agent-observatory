@@ -227,7 +227,55 @@ export const PROVISIONING_TERMS: readonly string[] = [
   'staggered release', 'staged rollout', 'phased rollout', '段階的リリース',
 ]
 
-export const TECH_TERMS: readonly string[] = [...FRONTEND_TERMS, ...BACKEND_TERMS, ...INFRA_TERMS, ...DESIGN_TERMS, ...GLOSSARY_TERMS, ...QIITA_TERMS, ...SCRUM_TERMS, ...ARCHITECTURE_TERMS, ...PROVISIONING_TERMS]
+// デザインパターン: フロントエンド
+export const FRONTEND_PATTERN_TERMS: readonly string[] = [
+  'Container/Presentational', 'Presentational Component', 'Container Component', 'Compound Components', 'Render Props', 'Higher-Order Component',
+  'レンダーレスコンポーネント', 'Provider パターン', 'MVC', 'MVP パターン', 'MVVM', 'Flux',
+  '単方向データフロー', 'Islands Architecture', 'Micro Frontends', 'マイクロフロントエンド', 'PRPL', 'Optimistic UI',
+  'Feature-Sliced Design',
+]
+
+// デザインパターン: バックエンド
+export const BACKEND_PATTERN_TERMS: readonly string[] = [
+  'Singleton', 'ファクトリーメソッド', 'Abstract Factory', 'プロトタイプパターン', 'アダプターパターン', 'デコレーターパターン',
+  'Facade', 'プロキシパターン', 'コンポジットパターン', 'ストラテジーパターン', 'コマンドパターン', 'ステートパターン',
+  'Chain of Responsibility', 'メディエーター', 'DAO', 'Active Record', 'Data Mapper', 'Unit of Work',
+  'トランザクションスクリプト', 'Outboxパターン', 'N層アーキテクチャ',
+]
+
+// デザインパターン: インフラ・SRE
+export const INFRA_PATTERN_TERMS: readonly string[] = [
+  'サイドカーパターン', 'アンバサダーパターン', 'Ambassador pattern', 'Bulkhead', 'リトライパターン', 'リーダー選出',
+  'アクティブ・スタンバイ', 'アクティブ・アクティブ', 'ハブアンドスポーク', 'ファンアウト',
+]
+
+// デザインパターン: UI/UX デザイン
+export const UI_PATTERN_TERMS: readonly string[] = [
+  'UIパターン', 'インタラクションパターン', 'モーダルダイアログ', 'ハンバーガーメニュー', 'ブレッドクラム', 'パンくずリスト',
+  'スケルトンスクリーン', 'プログレッシブディスクロージャー', 'マスター・ディテール', 'ウィザード形式', 'Fパターン', 'Zパターン',
+  'ダークパターン', 'ヒューリスティック評価', 'ペルソナ', 'カスタマージャーニーマップ', 'ワイヤーフレーム', 'プロトタイピング',
+  'ユーザビリティテスト', '情報アーキテクチャ',
+]
+
+// デザインパターン: QA・テスト
+export const TEST_PATTERN_TERMS: readonly string[] = [
+  'Page Object', 'ページオブジェクトモデル', 'Arrange-Act-Assert', 'Testing Trophy', 'Object Mother', 'Test Data Builder',
+  'パラメタライズドテスト',
+]
+
+// デザインパターン: データ・AI
+export const DATA_PATTERN_TERMS: readonly string[] = [
+  'メダリオンアーキテクチャ', 'Lambdaアーキテクチャ', 'Kappaアーキテクチャ', 'データメッシュ', 'データレイクハウス', 'ディメンショナルモデリング',
+  'スノーフレークスキーマ', 'ReActパターン', 'Reflectionパターン', 'オーケストレーターワーカー',
+]
+
+// デザインパターン: セキュリティ
+export const SECURITY_PATTERN_TERMS: readonly string[] = [
+  'Valet Key', 'Gatekeeper パターン', 'Federated Identity', 'フェデレーション認証', 'Token Relay', 'PKCE',
+  'Secure by Default', 'セキュアバイデフォルト', 'トラストバウンダリ', '信頼境界',
+]
+
+export const TECH_TERMS: readonly string[] = [...FRONTEND_TERMS, ...BACKEND_TERMS, ...INFRA_TERMS, ...DESIGN_TERMS, ...GLOSSARY_TERMS, ...QIITA_TERMS, ...SCRUM_TERMS, ...ARCHITECTURE_TERMS, ...PROVISIONING_TERMS, ...FRONTEND_PATTERN_TERMS, ...BACKEND_PATTERN_TERMS, ...INFRA_PATTERN_TERMS, ...UI_PATTERN_TERMS, ...TEST_PATTERN_TERMS, ...DATA_PATTERN_TERMS, ...SECURITY_PATTERN_TERMS]
 
 const PLAIN = /^[A-Za-z][A-Za-z0-9]*$/
 const ASCII_ONLY = /^[\x20-\x7e]+$/

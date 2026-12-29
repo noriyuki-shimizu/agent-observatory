@@ -1,5 +1,5 @@
 import type { TermCategory } from '~~/shared/types'
-import { BACKEND_TERMS, DESIGN_TERMS, FRONTEND_TERMS, GLOSSARY_TERMS, INFRA_TERMS, PROVISIONING_TERMS, QIITA_TERMS } from './tech-terms'
+import { BACKEND_TERMS, DESIGN_TERMS, FRONTEND_TERMS, GLOSSARY_TERMS, INFRA_TERMS, PROVISIONING_TERMS, QIITA_TERMS, FRONTEND_PATTERN_TERMS, BACKEND_PATTERN_TERMS, INFRA_PATTERN_TERMS, UI_PATTERN_TERMS, TEST_PATTERN_TERMS, DATA_PATTERN_TERMS, SECURITY_PATTERN_TERMS } from './tech-terms'
 
 // 技術用語の分野。まず辞書のまとまりで決め、そのまとまりと違う分野の語だけを、下の一覧で上書きする
 const words = (s: string) => s.split('|')
@@ -40,6 +40,14 @@ assign(DESIGN_TERMS, 'design')
 assign(GLOSSARY_TERMS, 'infra')
 assign(QIITA_TERMS, 'design')
 assign(PROVISIONING_TERMS, 'infra')
+// 職能ごとのデザインパターン
+assign(FRONTEND_PATTERN_TERMS, 'frontend')
+assign(BACKEND_PATTERN_TERMS, 'backend')
+assign(INFRA_PATTERN_TERMS, 'infra')
+assign(UI_PATTERN_TERMS, 'design')
+assign(TEST_PATTERN_TERMS, 'design')
+assign(DATA_PATTERN_TERMS, 'ai')
+assign(SECURITY_PATTERN_TERMS, 'security')
 assign(FRONTEND, 'frontend')
 assign(BACKEND, 'backend')
 assign(INFRA, 'infra')
