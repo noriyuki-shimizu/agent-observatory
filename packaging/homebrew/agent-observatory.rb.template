@@ -13,9 +13,10 @@ cask "agent-observatory" do
   app "Agent Observatory.app"
 
   # 署名・公証をしていないため、そのままでは初回起動が macOS にブロックされる。検疫の印を外して開けるようにする
-  postflight do
-    system_command "/usr/bin/xattr",
-                   args: ["-dr", "com.apple.quarantine", "#{appdir}/Agent Observatory.app"]
+  postflight_steps do
+    run "/usr/bin/xattr",
+        args:         ["-dr", "com.apple.quarantine", "{{appdir}}/Agent Observatory.app"],
+        must_succeed: false
   end
 
   zap trash: "~/.agent-observatory"
