@@ -1,5 +1,5 @@
 import type { TermCategory } from '~~/shared/types'
-import { BACKEND_TERMS, DESIGN_TERMS, FRONTEND_TERMS, GLOSSARY_TERMS, INFRA_TERMS, QIITA_TERMS } from './tech-terms'
+import { BACKEND_TERMS, DESIGN_TERMS, FRONTEND_TERMS, GLOSSARY_TERMS, INFRA_TERMS, PROVISIONING_TERMS, QIITA_TERMS } from './tech-terms'
 
 // 技術用語の分野。まず辞書のまとまりで決め、そのまとまりと違う分野の語だけを、下の一覧で上書きする
 const words = (s: string) => s.split('|')
@@ -24,9 +24,9 @@ const BACKEND = words(
   'crud|hash function|idempotent|proxy server|serialization|state machine|event-driven architecture|event streaming|SpringBoot|Firebase|RSpec|SQLServer|REST-API|CakePHP|devise|WebAPI|OracleDatabase|WebアプリケーションASP.NET_Core|Webアプリケーション|ASP.NET_Core|.NET|PHPUnit|solidity|Ethereum|Bitcoin|Blockchain|stripe|mqtt|Lua|Haskell|スクレイピング',
 )
 
-const INFRA = words('GoogleCloud|PowerShell|ShellScript|GitHubActions|IoT|Apache|環境構築|VirtualBox|homebrew|GitLab|oraclecloud|aws-cli|APIGateway|CICD|node-red|GPU|vmware|開発環境|cloud9|WindowsServer|openshift|pyenv|FreeBSD|GithubPages|NewRelic|archLinux|proxmox')
+const INFRA = words('カナリアリリース|フィーチャーフラグ|feature flag|フィーチャートグル|ブルーグリーンデプロイ|ローリングアップデート|GoogleCloud|PowerShell|ShellScript|GitHubActions|IoT|Apache|環境構築|VirtualBox|homebrew|GitLab|oraclecloud|aws-cli|APIGateway|CICD|node-red|GPU|vmware|開発環境|cloud9|WindowsServer|openshift|pyenv|FreeBSD|GithubPages|NewRelic|archLinux|proxmox')
 
-const DESIGN = words('smoke test|camel case|kebab case|snake case|deep copy|shallow copy|minification|version control|shift left|アルゴリズム|Markdown|Selenium|オブジェクト指向|正規表現|regular expression|RPA|SaaS|CLI|ffmpeg|garbage collection|call stack|just-in-time compilation|lossless compression')
+const DESIGN = words('A/Bテスト|smoke test|camel case|kebab case|snake case|deep copy|shallow copy|minification|version control|shift left|アルゴリズム|Markdown|Selenium|オブジェクト指向|正規表現|regular expression|RPA|SaaS|CLI|ffmpeg|garbage collection|call stack|just-in-time compilation|lossless compression')
 
 const map = new Map<string, TermCategory>()
 const assign = (terms: readonly string[], category: TermCategory) => {
@@ -39,6 +39,7 @@ assign(DESIGN_TERMS, 'design')
 // 用語集は、Kubernetes・CNCF の語がほとんどなのでインフラを基本にする
 assign(GLOSSARY_TERMS, 'infra')
 assign(QIITA_TERMS, 'design')
+assign(PROVISIONING_TERMS, 'infra')
 assign(FRONTEND, 'frontend')
 assign(BACKEND, 'backend')
 assign(INFRA, 'infra')

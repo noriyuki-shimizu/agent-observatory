@@ -201,7 +201,33 @@ export const QIITA_TERMS: readonly string[] = [
   'expo', 'proxmox', 'mqtt', 'GoogleMapsAPI', 'PHPUnit',
 ]
 
-export const TECH_TERMS: readonly string[] = [...FRONTEND_TERMS, ...BACKEND_TERMS, ...INFRA_TERMS, ...DESIGN_TERMS, ...GLOSSARY_TERMS, ...QIITA_TERMS]
+// スクラム・アジャイル
+export const SCRUM_TERMS: readonly string[] = [
+  'Scrum', 'スプリントプランニング', 'スプリントレビュー', 'スプリントゴール', 'スプリントバックログ', 'デイリースクラム',
+  'デイリースタンドアップ', '振り返り会', 'プロダクトバックログ', 'バックログリファインメント', 'リファインメント', 'インクリメント',
+  'プロダクトオーナー', 'スクラムマスター', 'スクラムチーム', '完成の定義', '受け入れ条件', 'Definition of Ready',
+  'プランニングポーカー', 'バーンダウンチャート', 'バーンアップチャート', 'エピック', 'タイムボックス', 'WIP制限',
+  'エクストリームプログラミング', 'リーン開発', 'MoSCoW',
+  'OKR',
+]
+
+// アーキテクチャ
+export const ARCHITECTURE_TERMS: readonly string[] = [
+  'ポートアンドアダプタ', 'コンテキストマップ', '集約ルート', 'ユースケース層', 'ドメイン層', 'インフラ層',
+  'プレゼンテーション層', 'アプリケーション層', 'Sagaパターン', '依存性逆転', '依存方向', 'SOLID原則',
+  '密結合', '単一障害点', 'ストラングラーフィグ', 'C4モデル', 'アンチパターン', 'トレードオフ',
+]
+
+// プロビジョニング・構成管理
+export const PROVISIONING_TERMS: readonly string[] = [
+  'プロビジョニング', 'プロビジョナー', 'デプロビジョニング', 'AWS CDK', 'Puppet', 'SaltStack',
+  'cloud-init', 'ドリフト検知', '構成ドリフト', '構成管理', 'ゴールデンイメージ', 'ブートストラップ',
+  'コンテナオーケストレーション', 'イミュータブルインフラ', '宣言的構成', 'FluxCD', 'オートスケール', '踏み台サーバ',
+  // リリース手法
+  'staggered release', 'staged rollout', 'phased rollout', '段階的リリース',
+]
+
+export const TECH_TERMS: readonly string[] = [...FRONTEND_TERMS, ...BACKEND_TERMS, ...INFRA_TERMS, ...DESIGN_TERMS, ...GLOSSARY_TERMS, ...QIITA_TERMS, ...SCRUM_TERMS, ...ARCHITECTURE_TERMS, ...PROVISIONING_TERMS]
 
 const PLAIN = /^[A-Za-z][A-Za-z0-9]*$/
 const ASCII_ONLY = /^[\x20-\x7e]+$/

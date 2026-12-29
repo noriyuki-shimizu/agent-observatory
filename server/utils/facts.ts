@@ -368,7 +368,7 @@ interface CacheEntry {
   size: number
   facts: SessionFacts
 }
-const CACHE_VERSION = 10
+const CACHE_VERSION = 12
 const cache = new Map<string, CacheEntry>()
 let loaded: Promise<void> | null = null
 let saveTimer: ReturnType<typeof setTimeout> | undefined

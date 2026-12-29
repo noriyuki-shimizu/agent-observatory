@@ -21,6 +21,13 @@ describe('countTechTerms', () => {
   })
 })
 
+describe('categoryOf: リリース手法', () => {
+  it('インフラ・運用にそろえる（A/Bテストは設計・品質・開発）', () => {
+    for (const t of ['staggered release', '段階的リリース', 'カナリアリリース', 'feature flag', 'ブルーグリーンデプロイ']) expect(categoryOf(t)).toBe('infra')
+    expect(categoryOf('A/Bテスト')).toBe('design')
+  })
+})
+
 describe('FactsBuilder の termDays', () => {
   const user = (content: string) => ({ type: 'user', timestamp: '2026-12-28T03:00:00.000Z', message: { role: 'user', content } })
   it('自分の依頼だけを数え、自動の要約・スキル本文・貼り付けたコード・URL は除く', () => {
