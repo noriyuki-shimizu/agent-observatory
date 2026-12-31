@@ -41,6 +41,9 @@ const SUMMARY_REPLY = /まとめ|結論|調査結果|調べた結果|原因は|�
 /** 具体的な対象（Issue・PR の番号、ファイルの拡張子つきの名前、コード片）を含むか */
 const SPECIFIC_TARGET = /#\d{2,}|\b[\w./-]+\.(?:vue|ts|js|mjs|scss|css|json|md|php|py|go|rb|java|yml|yaml)\b|`[^`]+`/i
 
+/** ファイルを直接扱う作業の記録（会話だけのものは、手順の見本にしない） */
+const AGENTIC = new Set(['code', 'codex', 'gemini', 'antigravity'])
+
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 
 /**
@@ -53,7 +56,7 @@ export function buildShareCandidates(set: FactSet, period: ResolvedPeriod): Shar
   const candidates: ShareCandidate[] = []
   let target = 0
   for (const s of set.sessions) {
-    if (s.scheduledTask || s.source !== 'code') continue
+    if (s.scheduledTask || !AGENTIC.has(s.source)) continue
     target++
     const facts = set.facts.get(s.id)
     if (!facts) continue
@@ -126,6 +129,7 @@ export function buildShareCandidates(set: FactSet, period: ResolvedPeriod): Shar
     if (durationMin > LONG_MINUTES || toolCalls > LONG_TOOL_CALLS) reasons.push('長く続いたセッション（通して読むには長いかもしれません）')
     candidates.push({
       id: s.id,
+      source: s.source,
       title: s.title,
       firstPrompt: s.firstPrompt,
       cwd: s.cwd,

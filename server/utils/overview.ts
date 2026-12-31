@@ -22,6 +22,12 @@ export function countByDay(sessions: SessionSummary[], days: number, now = new D
   return [...counts].map(([date, count]) => ({ date, count }))
 }
 
+export function countByService(sessions: SessionSummary[]): Overview['services'] {
+  const counts = new Map<SessionSummary['source'], number>()
+  for (const s of sessions) counts.set(s.source, (counts.get(s.source) ?? 0) + 1)
+  return [...counts].map(([source, n]) => ({ source, sessions: n })).sort((a, b) => b.sessions - a.sessions)
+}
+
 export function summarizeRepositories(repositories: Repository[], sessions: SessionSummary[]): Overview['repositories'] {
   return repositories.map((repository) => {
     const mine = sessions.filter((s) => s.repositoryId === repository.id)
@@ -30,6 +36,7 @@ export function summarizeRepositories(repositories: Repository[], sessions: Sess
       sessions: mine.length,
       running: mine.filter((s) => s.status === 'running').length,
       lastActivityAt: mine[0]?.lastActivityAt ?? null,
+      sources: [...new Set(mine.map((s) => s.source))],
     }
   })
 }
@@ -47,6 +54,7 @@ export async function buildOverview(): Promise<Overview> {
       scheduledTasks: tasks.length,
       repositories: repositories.length,
     },
+    services: countByService(sessions),
     running: sessions.filter((s) => s.status === 'running'),
     recent: sessions.slice(0, 12),
     daily: countByDay(sessions, DAILY_DAYS),

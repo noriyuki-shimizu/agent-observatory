@@ -1,7 +1,9 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { DocKind, FailureCause, TokenUsage } from '~~/shared/types'
+import type { DocKind, FailureCause, SessionSource, TokenUsage } from '~~/shared/types'
 import { toDay } from '~~/shared/utils/period'
+import { isClaudeSource } from '~~/shared/utils/source'
+import { readExternal } from './providers'
 import { countTechTerms } from './tech-terms'
 import { dataDir } from './paths'
 import { safeText } from './redact'
@@ -355,9 +357,10 @@ export class FactsBuilder {
   }
 }
 
-export async function extractFacts(path: string): Promise<SessionFacts> {
+export async function extractFacts(path: string, source: SessionSource = 'code'): Promise<SessionFacts> {
   const builder = new FactsBuilder()
-  for await (const e of readJsonl(path)) builder.add(e)
+  if (isClaudeSource(source)) for await (const e of readJsonl(path)) builder.add(e)
+  else for (const e of (await readExternal(source, path)).events) builder.add(e)
   return builder.build()
 }
 
@@ -368,7 +371,7 @@ interface CacheEntry {
   size: number
   facts: SessionFacts
 }
-const CACHE_VERSION = 13
+const CACHE_VERSION = 16
 const cache = new Map<string, CacheEntry>()
 let loaded: Promise<void> | null = null
 let saveTimer: ReturnType<typeof setTimeout> | undefined
@@ -407,6 +410,7 @@ function scheduleSave(live: Set<string>) {
 
 export interface FactTarget {
   id: string
+  source?: SessionSource
   path: string
   mtimeMs: number
   size: number
@@ -420,7 +424,7 @@ async function loadFacts(t: FactTarget): Promise<SessionFacts> {
   const key = `${t.path}|${t.mtimeMs}|${t.size}`
   let p = inflight.get(key)
   if (!p) {
-    p = extractFacts(t.path).then((facts) => {
+    p = extractFacts(t.path, t.source).then((facts) => {
       cache.set(t.path, { mtimeMs: t.mtimeMs, size: t.size, facts })
       dirty = true
       return facts

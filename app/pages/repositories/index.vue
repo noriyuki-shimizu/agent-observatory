@@ -61,7 +61,7 @@ async function add() {
         <thead><tr><th>リポジトリ</th><th class="num">セッション（30 日）</th><th class="num">実行中</th><th>最終更新</th><th><span class="sr-only">操作</span></th></tr></thead>
         <tbody>
           <tr v-for="r in data" :key="r.repository.id">
-            <td><NuxtLink class="cell-title" :to="`/repositories/${r.repository.id}`">{{ r.repository.name }}</NuxtLink><div class="cell-sub">{{ r.repository.path }}</div></td>
+            <td><NuxtLink class="cell-title" :to="`/repositories/${r.repository.id}`">{{ r.repository.name }}</NuxtLink><div class="cell-sub">{{ r.repository.path }}</div><ServiceBadge v-for="source in r.sources" :key="source" :source="source" /></td>
             <td class="num">{{ r.sessions }}</td>
             <td class="num">{{ r.running }}</td>
             <td>{{ r.lastActivityAt ? relativeTime(r.lastActivityAt) : '-' }}</td>

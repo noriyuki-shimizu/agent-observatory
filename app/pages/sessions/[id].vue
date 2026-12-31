@@ -86,7 +86,7 @@ const currentAgent = computed(() => data.value?.subagents.find((a) => a.file ===
       <p class="sub"><NuxtLink to="/sessions">← セッション一覧</NuxtLink></p>
       <h1>{{ data.summary.title }}</h1>
       <p class="sub">
-        <StatusDot :status="data.summary.status" /> · <code>{{ data.summary.gitBranch || '-' }}</code> ·
+        <ServiceBadge :source="data.summary.source" /> <StatusDot :status="data.summary.status" /> · <code>{{ data.summary.gitBranch || '-' }}</code> ·
         <span :title="data.summary.cwd">{{ data.summary.cwd }}</span>
       </p>
       <div class="actions">

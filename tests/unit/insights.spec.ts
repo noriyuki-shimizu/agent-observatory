@@ -18,7 +18,8 @@ const session = (id: string, extra: Partial<SessionSummary> = {}): SessionSummar
   ({ id, source: 'code', title: id, scheduledTask: null, repositoryId: null, ...extra }) as SessionSummary
 const emptyFacts = (extra: Partial<SessionFacts> = {}): SessionFacts => ({ lastReply: '', wroteMarkdown: false, usage: {}, toolCounts: {}, bashPrefixes: {}, failed: [], deniedCount: 0, userRejectedCount: 0, corrections: [], correctionCount: 0, failedCount: 0, docs: [], skills: {}, mcp: {}, errors: {}, ...extra })
 const promptDoc = (t: string, ts: string) => ({ k: 'prompt' as const, t, ts, c: '' })
-const period = resolvePeriod({ days: 0 }, 30)
+// 見本のデータは日付が固定なので、期間も固定する（実行した日に結果が左右されないように）
+const period = resolvePeriod({ from: '2026-12-01', to: '2026-12-31' }, 30)
 
 describe('slashCommandOf / mcpServerOf', () => {
   it('組み込みコマンドは除き、スキルやユーザー定義のコマンド名を返す', () => {

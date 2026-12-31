@@ -20,7 +20,8 @@ const share = computed(() => {
   const inTotal = Math.max(1, read + d.total.cacheCreate + d.total.input)
   return { scheduled: Math.round((sched / all) * 100), cache: Math.round((read / inTotal) * 100) }
 })
-const sections: { key: 'byModel' | 'byRepository' | 'byScheduledTask'; title: string }[] = [
+const sections: { key: 'byService' | 'byModel' | 'byRepository' | 'byScheduledTask'; title: string }[] = [
+  { key: 'byService', title: 'サービス別' },
   { key: 'byModel', title: 'モデル別' },
   { key: 'byRepository', title: 'リポジトリ別' },
   { key: 'byScheduledTask', title: 'スケジュールタスク別' },
@@ -33,7 +34,7 @@ const rows = (b: UsageBucket[]) => b.slice(0, 12)
     <header class="page-head">
       <h1>使用量</h1>
       <p class="sub">
-        Code のセッションの記録から数えたトークン量です（Chat のセッションは対象外）。金額は、プランや単価が変わるため出していません。
+        Claude Code・Codex・Gemini CLI・Antigravity CLI の記録から数えたトークン量です（Claude Chat は対象外。ChatGPT のエクスポートには、トークン量がありません）。金額は、プランや単価が変わるため出していません。
         日付は応答があった時刻（ローカル）で数えます。
       </p>
     </header>
@@ -69,7 +70,10 @@ const rows = (b: UsageBucket[]) => b.slice(0, 12)
           <thead><tr><th>{{ s.title.replace('別', '') }}</th><th class="num">セッション</th><th class="num">出力</th><th class="num">新規の入力</th><th class="num">キャッシュ読取</th></tr></thead>
           <tbody>
             <tr v-for="b in rows(data[s.key])" :key="b.key">
-              <td class="cell-title">{{ b.label }}</td>
+              <td class="cell-title">
+                <ServiceBadge v-for="source in b.sources ?? []" :key="source" :source="source" />
+                <template v-if="s.key !== 'byService'">{{ b.label }}</template>
+              </td>
               <td class="num">{{ b.sessions }}</td>
               <td class="num">{{ formatTokens(b.usage.output) }}</td>
               <td class="num">{{ formatTokens(b.usage.input + b.usage.cacheCreate) }}</td>
@@ -87,6 +91,7 @@ const rows = (b: UsageBucket[]) => b.slice(0, 12)
           <tbody>
             <tr v-for="s in data.topSessions" :key="s.id">
               <td>
+                <ServiceBadge :source="s.source" />
                 <NuxtLink :to="{ path: `/sessions/${s.id}`, query: { order: 'tokens' } }" class="cell-title">{{ s.title }}</NuxtLink>
                 <div v-if="s.scheduledTask" class="cell-sub">⏱ {{ s.scheduledTask }}</div>
               </td>

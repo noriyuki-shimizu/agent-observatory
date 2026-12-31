@@ -47,3 +47,11 @@ describe('buildSessionMarkdown', () => {
     expect(md).toContain('````\nout ```\nfence\n````')
   })
 })
+
+describe('buildSessionMarkdown のツール名', () => {
+  it('どの AI ツールの記録かを冒頭に入れる', () => {
+    const d = detail()
+    d.summary.source = 'codex'
+    expect(buildSessionMarkdown(d)).toContain('ツール: Codex')
+  })
+})

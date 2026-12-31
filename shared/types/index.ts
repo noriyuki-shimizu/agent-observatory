@@ -68,8 +68,8 @@ export interface SubagentInfo {
   lastActivityAt: string
 }
 
-/** セッションの出どころ。Code はターミナル・デスクトップの Code タブ、Chat は Cowork（local-agent-mode） */
-export type SessionSource = 'code' | 'chat'
+/** セッションの出どころ。code はターミナル・デスクトップの Code タブ、chat は Cowork（local-agent-mode）。codex・gemini・antigravity は各ツール（CLI など）、chatgpt は取り込んだエクスポート */
+export type SessionSource = 'code' | 'chat' | 'codex' | 'gemini' | 'antigravity' | 'chatgpt'
 
 export interface SessionSummary {
   id: string
@@ -276,10 +276,12 @@ export interface Overview {
     scheduledTasks: number
     repositories: number
   }
+  /** サービスごとの直近 30 日のセッション数（多い順。0 件のサービスは含めない） */
+  services: Array<{ source: SessionSource; sessions: number }>
   running: SessionSummary[]
   recent: SessionSummary[]
   daily: DailyCount[]
-  repositories: Array<{ repository: Repository; sessions: number; running: number; lastActivityAt: string | null }>
+  repositories: Array<{ repository: Repository; sessions: number; running: number; lastActivityAt: string | null; sources: SessionSource[] }>
 }
 
 export type DocKind = 'prompt' | 'reply' | 'tool' | 'commit' | 'file' | 'pr'
@@ -308,6 +310,8 @@ export interface UsageBucket {
   label: string
   usage: TokenUsage
   sessions: number
+  /** サービス別・モデル別のときだけ、どの AI ツールの記録か */
+  sources?: SessionSource[]
 }
 
 export interface UsageOverview {
@@ -320,11 +324,12 @@ export interface UsageOverview {
   /** 応答の時刻（ローカル）の日付で集計 */
   byDay: UsageBucket[]
   byModel: UsageBucket[]
+  byService: UsageBucket[]
   byRepository: UsageBucket[]
   byScheduledTask: UsageBucket[]
   scheduled: TokenUsage
   interactive: TokenUsage
-  topSessions: { id: string; title: string; scheduledTask: string | null; usage: TokenUsage }[]
+  topSessions: { id: string; source: SessionSource; title: string; scheduledTask: string | null; usage: TokenUsage }[]
 }
 
 export interface BashPrefixStat {
@@ -501,6 +506,7 @@ export interface RepoConfigReport {
 
 export interface ShareCandidate {
   id: string
+  source: SessionSource
   title: string
   firstPrompt: string
   cwd: string
@@ -533,7 +539,7 @@ export interface ShareCandidatesReport {
   days: number
   from: string
   to: string
-  /** 対象にしたセッション数（対話・Code のみ） */
+  /** 対象にしたセッション数（対話の作業。Claude Chat と ChatGPT は除く） */
   sessions: number
   candidates: ShareCandidate[]
 }

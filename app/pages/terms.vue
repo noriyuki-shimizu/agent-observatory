@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { TermCategory, TermReport } from '~~/shared/types'
 import { periodQuery } from '~~/shared/utils/period'
+import { SESSION_SOURCES, SOURCE_LABEL } from '~~/shared/utils/source'
 
 const period = ref(lastDays(30))
-const query = computed(() => periodQuery(period.value))
+const service = ref('all')
+const query = computed(() => ({ ...periodQuery(period.value), source: service.value }))
 const { data, error } = useFetch<TermReport>('/api/terms', { query, server: false, lazy: true })
 
 const CATEGORY_LABELS: Record<TermCategory, string> = {
@@ -33,12 +35,16 @@ const perPrompt = computed(() => (data.value?.prompts ? (data.value.count / data
     <header class="page-head">
       <h1>技術用語</h1>
       <p class="sub">
-        あなたの依頼に出てきた技術用語を数えます（Code と Chat。スケジュール実行は除きます）。貼り付けたコードと URL の中の語は数えません。
+        あなたの依頼に出てきた技術用語を数えます（すべてのサービスが対象。スケジュール実行は除きます）。貼り付けたコードと URL の中の語は数えません。
         分かるのは「その語を使ったか」で、理解度やスキルの高さではありません。
       </p>
     </header>
     <div class="toolbar">
       <PeriodPicker v-model="period" :presets="[PERIOD_7D, PERIOD_30D, PERIOD_90D, PERIOD_ALL]" />
+      <select v-model="service" aria-label="サービス">
+        <option value="all">すべてのサービス</option>
+        <option v-for="s in SESSION_SOURCES" :key="s" :value="s">{{ SOURCE_LABEL[s] }} のみ</option>
+      </select>
     </div>
 
     <p v-if="!data && !error" class="empty">索引を読み込んでいます…（初回は数十秒かかることがあります）</p>

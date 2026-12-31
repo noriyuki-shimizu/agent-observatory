@@ -20,6 +20,7 @@ defineProps<{ sessions: SessionSummary[]; showProject?: boolean }>()
       <tr v-for="s in sessions" :key="s.id">
         <td class="nowrap"><StatusDot :status="s.status" /></td>
         <td>
+          <ServiceBadge :source="s.source" />
           <NuxtLink class="cell-title" :to="`/sessions/${s.id}`">{{ s.title }}</NuxtLink>
           <div class="cell-sub">
             <span v-if="s.scheduledTask" class="chip chip--warn" title="スケジュールタスクの実行">⏱ {{ s.scheduledTask }}</span>

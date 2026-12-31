@@ -15,37 +15,51 @@ const openInBrowser = () => window.observatoryDesktop?.openInBrowser(route.fullP
 // メニューの縮小。再読み込みしても保ち、サーバーでの描画とずれないよう Cookie に持つ
 const collapsed = useCookie<boolean>('observatory-nav-collapsed', { default: () => false, maxAge: 60 * 60 * 24 * 365, sameSite: 'lax' })
 
-// メニューの分類。何をしたいか（記録を見る・定期実行を見る・分析して改善する・共有や引き継ぎをする）で分ける
-const groups: Array<{ label: string; items: Array<{ to: string; label: string; icon: NavIconName; parts?: string[] }> }> = [
+// メニューの分類。何をしたいか（記録を見る・分析する・共有する）で分け、Claude の記録だけを扱う画面は、下の区切りにまとめる
+type NavGroup = { label: string; items: Array<{ to: string; label: string; icon: NavIconName; parts?: string[] }> }
+const sections: Array<{ claudeOnly: boolean; groups: NavGroup[] }> = [
   {
-    label: '作業の記録',
-    items: [
-      { to: '/sessions', label: 'セッション', icon: 'sessions' },
-      { to: '/repositories', label: 'リポジトリ別', icon: 'repositories' },
-      { to: '/timeline', label: 'タイムライン', icon: 'timeline' },
-      { to: '/search', label: '検索・逆引き', icon: 'search' },
+    claudeOnly: false,
+    groups: [
+      {
+        label: '作業の記録',
+        items: [
+          { to: '/sessions', label: 'セッション', icon: 'sessions' },
+          { to: '/repositories', label: 'リポジトリ別', icon: 'repositories' },
+          { to: '/timeline', label: 'タイムライン', icon: 'timeline' },
+          { to: '/search', label: '検索・逆引き', icon: 'search' },
+          { to: '/import', label: 'サービスの接続', icon: 'import' },
+        ],
+      },
+      {
+        label: '分析',
+        items: [
+          { to: '/usage', label: '使用量', icon: 'usage' },
+          { to: '/terms', label: '技術用語', icon: 'terms' },
+        ],
+      },
+      { label: '共有', items: [{ to: '/share-candidates', label: '共有候補', icon: 'share' }] },
     ],
   },
   {
-    label: 'スケジュール',
-    items: [{ to: '/scheduled', label: 'スケジュール・ジョブ', parts: ['スケジュール', 'ジョブ'], icon: 'scheduled' }],
-  },
-  {
-    label: '分析・改善',
-    items: [
-      { to: '/usage', label: '使用量', icon: 'usage' },
-      { to: '/terms', label: '技術用語', icon: 'terms' },
-      { to: '/permissions', label: '権限の分析', icon: 'permissions' },
-      { to: '/insights', label: '利用の改善', icon: 'insights' },
-      { to: '/repo-config', label: '設定の比較', icon: 'compare' },
-    ],
-  },
-  {
-    label: '共有・引き継ぎ',
-    items: [
-      { to: '/share-candidates', label: '共有候補', icon: 'share' },
-      { to: '/skill-transfer', label: 'スキルの共有', icon: 'skills' },
-      { to: '/schedule-transfer', label: 'スケジュールの引き継ぎ', parts: ['スケジュールの', '引き継ぎ'], icon: 'transfer' },
+    claudeOnly: true,
+    groups: [
+      {
+        label: '改善',
+        items: [
+          { to: '/permissions', label: '権限の分析', icon: 'permissions' },
+          { to: '/insights', label: '利用の改善', icon: 'insights' },
+          { to: '/repo-config', label: '設定の比較', icon: 'compare' },
+        ],
+      },
+      {
+        label: 'スケジュール',
+        items: [
+          { to: '/scheduled', label: 'スケジュール・ジョブ', parts: ['スケジュール', 'ジョブ'], icon: 'scheduled' },
+          { to: '/schedule-transfer', label: 'スケジュールの引き継ぎ', parts: ['スケジュールの', '引き継ぎ'], icon: 'transfer' },
+        ],
+      },
+      { label: 'スキル', items: [{ to: '/skill-transfer', label: 'スキルの共有', icon: 'skills' }] },
     ],
   },
 ]
@@ -72,12 +86,15 @@ const groups: Array<{ label: string; items: Array<{ to: string; label: string; i
         <NavIcon name="home" />
         <span class="nav__text">全体</span>
       </NuxtLink>
-      <div v-for="(group, i) in groups" :key="group.label" role="group" :aria-labelledby="`nav-group-${i}`" class="nav__group">
-        <p :id="`nav-group-${i}`" class="nav__group-label">{{ group.label }}</p>
-        <NuxtLink v-for="item in group.items" :key="item.to" class="nav__link" :to="item.to" :title="collapsed ? item.label : undefined" :aria-label="collapsed ? item.label : undefined">
-          <NavIcon :name="item.icon" />
-          <span class="nav__text"><template v-if="item.parts"><span v-for="part in item.parts" :key="part" class="nav__part">{{ part }}</span></template><template v-else>{{ item.label }}</template></span>
-        </NuxtLink>
+      <div v-for="(section, n) in sections" :key="n" :class="{ 'nav__claude': section.claudeOnly }">
+        <p v-if="section.claudeOnly" class="nav__claude-label">Claude 専用</p>
+        <div v-for="group in section.groups" :key="group.label" role="group" :aria-labelledby="`nav-group-${n}-${group.label}`" class="nav__group">
+          <p :id="`nav-group-${n}-${group.label}`" class="nav__group-label">{{ group.label }}</p>
+          <NuxtLink v-for="item in group.items" :key="item.to" class="nav__link" :to="item.to" :title="collapsed ? item.label : undefined" :aria-label="collapsed ? item.label : undefined">
+            <NavIcon :name="item.icon" />
+            <span class="nav__text"><template v-if="item.parts"><span v-for="part in item.parts" :key="part" class="nav__part">{{ part }}</span></template><template v-else>{{ item.label }}</template></span>
+          </NuxtLink>
+        </div>
       </div>
     </nav>
     <main class="main" :class="{ 'is-loading': isLoading }" :aria-busy="isLoading">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { SearchResult } from '~~/shared/types'
 import { periodQuery, resolvePeriod } from '~~/shared/utils/period'
+import { SESSION_SOURCES, SOURCE_LABEL } from '~~/shared/utils/source'
 
 const route = useRoute()
 const router = useRouter()
@@ -28,7 +29,7 @@ const KIND_LABEL: Record<string, string> = { prompt: '指示', reply: '応答', 
     <header class="page-head">
       <h1>検索・逆引き</h1>
       <p class="sub">
-        Code（CLI・デスクトップの Code タブ）と Chat（Cowork）のセッションを横断して、指示・応答・ツール呼び出しを探せます。
+        Claude Code・Claude Chat（Cowork）・Codex・Gemini CLI・Antigravity CLI・ChatGPT の記録を横断して、指示・応答・ツール呼び出しを探せます。
         コミットのハッシュ・編集したファイル・PR の URL で探すと、それを作ったセッションと、その直前の指示が分かります。
         Chat の対象を含めると、初回は索引づくりに時間がかかります。
       </p>
@@ -41,9 +42,8 @@ const KIND_LABEL: Record<string, string> = { prompt: '指示', reply: '応答', 
         <option v-for="(label, k) in KIND_LABEL" :key="k" :value="k">{{ label }}</option>
       </select>
       <select v-model="source" aria-label="対象">
-        <option value="all">Code + Chat</option>
-        <option value="code">Code のみ</option>
-        <option value="chat">Chat のみ</option>
+        <option value="all">すべてのサービス</option>
+        <option v-for="s in SESSION_SOURCES" :key="s" :value="s">{{ SOURCE_LABEL[s] }} のみ</option>
       </select>
       <PeriodPicker v-model="period" :presets="[PERIOD_7D, PERIOD_30D, PERIOD_90D, PERIOD_ALL]" />
       <button class="primary" type="submit">検索</button>
@@ -62,7 +62,7 @@ const KIND_LABEL: Record<string, string> = { prompt: '指示', reply: '応答', 
         <span class="hit__text">{{ h.text }}</span>
         <div v-if="h.context" class="cell-sub">この直前の指示: {{ h.context }}</div>
         <div class="cell-sub">
-          <span class="chip">{{ h.session.source === 'chat' ? 'Chat' : 'Code' }}</span>
+          <ServiceBadge :source="h.session.source" />
           <NuxtLink :to="`/sessions/${h.session.id}`">{{ h.session.title }}</NuxtLink>
           · {{ formatDateTime(h.ts) }}（{{ relativeTime(h.ts) }}）
           <template v-if="h.session.gitBranch"> · <code>{{ h.session.gitBranch }}</code></template>

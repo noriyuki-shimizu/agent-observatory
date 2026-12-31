@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // メニュー用の線のアイコン（24x24）。意味は隣のラベルや aria-label が伝えるので、アイコン自体は読み上げの対象にしない
-export type NavIconName = 'home' | 'sessions' | 'repositories' | 'timeline' | 'search' | 'scheduled' | 'transfer' | 'usage' | 'permissions' | 'insights' | 'compare' | 'share' | 'skills' | 'terms' | 'external'
+export type NavIconName = 'home' | 'sessions' | 'repositories' | 'timeline' | 'search' | 'scheduled' | 'transfer' | 'usage' | 'permissions' | 'insights' | 'compare' | 'share' | 'skills' | 'terms' | 'external' | 'import'
 
 const PATHS: Record<NavIconName, string[]> = {
   external: ['M14 4h6v6', 'M20 4 11 13', 'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'],
@@ -17,6 +17,7 @@ const PATHS: Record<NavIconName, string[]> = {
   compare: ['M4 5h7v14H4z', 'M13 5h7v14h-7z'],
   share: ['M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5L12 16.2 7 19l1.1-5.5L4 9.7 9.6 9z'],
   skills: ['M13 3 5 13h6l-1 8 8-10h-6z'],
+  import: ['M12 3.5v11', 'M7.5 10 12 14.5 16.5 10', 'M5 19.5h14'],
   terms: ['M4 6V4.5h16V6', 'M12 4.5v15', 'M9 19.5h6'],
 }
 

@@ -1,5 +1,6 @@
 import type { SessionDetail, Step } from '~~/shared/types'
 import { fenceFor } from '~~/shared/utils/fence'
+import { SOURCE_LABEL } from '~~/shared/utils/source'
 
 export interface ExportOptions {
   /** ツールの出力も含める。既定は含めない（量が多く、秘密も紛れやすい） */
@@ -38,6 +39,7 @@ function renderMarkdown(detail: SessionDetail, options: ExportOptions): string {
   const { summary, stats } = detail
   const lines: string[] = [`# ${summary.title}`, '']
   const meta = [
+    `ツール: ${SOURCE_LABEL[summary.source] ?? summary.source}`,
     summary.gitBranch && `ブランチ: \`${summary.gitBranch}\``,
     summary.startedAt && `開始: ${summary.startedAt}`,
     stats.durationMs && `経過: ${Math.round(stats.durationMs / 60_000)} 分`,

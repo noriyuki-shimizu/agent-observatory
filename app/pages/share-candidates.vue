@@ -27,11 +27,12 @@ const duration = (min: number) => (min >= 60 ? `${Math.floor(min / 60)} 時間 $
     <p v-if="!data && !error" class="empty">索引を読み込んでいます…（初回は数十秒かかることがあります）</p>
     <p v-else-if="error" class="error">読み込めません: {{ error.statusMessage || error.message }}</p>
     <div v-else-if="data">
-      <p class="sub" role="status">対話のセッション {{ data.sessions }} 件のうち、候補は {{ data.candidates.length }} 件です。</p>
+      <p class="sub" role="status">Claude Code・Codex・Gemini CLI・Antigravity CLI の対話のセッション {{ data.sessions }} 件のうち、候補は {{ data.candidates.length }} 件です。</p>
       <p v-if="!data.candidates.length" class="empty">候補はありません。PR やコミットまで進んだセッションが、この期間にありませんでした。</p>
       <section v-for="c in data.candidates" :key="c.id" class="card candidate">
         <div class="candidate__head">
           <div>
+            <ServiceBadge :source="c.source" />
             <NuxtLink :to="`/sessions/${c.id}`" class="cell-title">{{ c.title || c.firstPrompt || c.id }}</NuxtLink>
             <div class="cell-sub">{{ when(c.startedAt) }} ・ {{ duration(c.durationMin) }} ・ ツール {{ c.toolCalls }} 回 ・ {{ c.cwd }}</div>
           </div>

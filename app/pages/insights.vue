@@ -62,8 +62,9 @@ const errorRate = (calls: number, errors: number) => (calls ? `${Math.round((err
     <header class="page-head">
       <h1>利用の改善</h1>
       <p class="sub">
+        Claude Code の記録が対象です。
         自分のセッションの記録から、スキルやスケジュールにできそうな依頼・使われていないスキル・つまずきやすい場所・MCP の使われ方を出します。
-        すべてこのマシンの Code のセッションだけが対象で、ほかの人の履歴は見ません。
+        このマシンの記録だけを読み、ほかの人の履歴は見ません。
       </p>
     </header>
     <div class="toolbar">

@@ -1,11 +1,13 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import type { Repository, SessionDetail, SessionPrompts, SessionSource, SessionSummary, SubagentInfo } from '~~/shared/types'
+import { isClaudeSource } from '~~/shared/utils/source'
 import { overlapsPeriod, resolvePeriod, type ResolvedPeriod } from '~~/shared/utils/period'
 import { CONTINUATION, SKILL_EXPANSION } from './facts'
 import { readJsonl, readTailLines } from './jsonl'
 import { projectsDir } from './paths'
 import { buildPromptList } from './prompts'
+import { listExternalFiles, readExternal } from './providers'
 import { safeText } from './redact'
 import { accountDirs } from './schedule-store'
 import { buildTranscript } from './transcript'
@@ -113,7 +115,8 @@ export function newestPerId<T extends { id: string; mtimeMs: number; size: numbe
 
 export async function listSessionFiles(options: { includeChat?: boolean } = {}): Promise<SessionFile[]> {
   const [code, chat] = await Promise.all([listCodeSessionFiles(), options.includeChat ? listChatSessionFiles() : []])
-  return newestPerId([...code, ...chat])
+  // Codex・Gemini・ChatGPT は、常に含める（Claude の Chat は件数が多いため、指定されたときだけ）
+  return newestPerId([...code, ...chat, ...(await listExternalFiles())])
 }
 
 async function listCodeSessionFiles(): Promise<SessionFile[]> {
@@ -217,11 +220,29 @@ async function readTail(path: string): Promise<{ title: string; endedAt: string 
   return { title: lastTitle(lines), endedAt: lastEventTimestamp(lines) }
 }
 
+/** Claude 以外の記録は、イベントに直した全体から、一覧に出す項目を取り出す */
+async function readExternalHead(file: SessionFile): Promise<Head & { title: string; endedAt: string }> {
+  const session = await readExternal(file.source, file.path)
+  const first = session.events.find((e) => e.type === 'user' && typeof e.message.content === 'string')
+  const times = session.events.map((e) => e.timestamp).filter(Boolean)
+  return {
+    cwd: session.cwd,
+    gitBranch: session.gitBranch,
+    entrypoint: session.entrypoint,
+    firstPrompt: first?.message.content ?? '',
+    startedAt: times[0] ?? '',
+    scheduledTask: '',
+    title: session.title,
+    endedAt: times.at(-1) ?? '',
+  }
+}
+
 async function loadHead(file: SessionFile): Promise<Head & { title: string; endedAt: string }> {
   const cached = headCache.get(file.path)
   if (cached && cached.mtimeMs === file.mtimeMs && cached.size === file.size) return cached.value
-  const [head, tail] = await Promise.all([readHead(file.path), readTail(file.path)])
-  const value = { ...head, ...tail }
+  const value = isClaudeSource(file.source)
+    ? await Promise.all([readHead(file.path), readTail(file.path)]).then(([head, tail]) => ({ ...head, ...tail }))
+    : await readExternalHead(file)
   headCache.set(file.path, { mtimeMs: file.mtimeMs, size: file.size, value })
   return value
 }
@@ -356,11 +377,12 @@ async function readSubagents(file: SessionFile): Promise<Array<SubagentInfo>> {
   return agents.sort((a, b) => a.lastActivityAt.localeCompare(b.lastActivityAt))
 }
 
-async function loadTranscript(path: string, mtimeMs: number, size: number, agentFiles: Map<string, string>) {
+async function loadTranscript(source: SessionSource, path: string, mtimeMs: number, size: number, agentFiles: Map<string, string>) {
   const cached = detailCache.get(path)
   if (cached && cached.mtimeMs === mtimeMs && cached.size === size) return cached.value
-  const entries: any[] = []
-  for await (const e of readJsonl(path)) entries.push(e)
+  let entries: any[] = []
+  if (isClaudeSource(source)) for await (const e of readJsonl(path)) entries.push(e)
+  else entries = (await readExternal(source, path)).events
   const value = buildTranscript(entries, { agentFiles })
   detailCache.set(path, { mtimeMs, size, value })
   while (detailCache.size > DETAIL_CACHE_LIMIT) detailCache.delete(detailCache.keys().next().value!)
@@ -378,11 +400,12 @@ async function openTranscript(id: string, agentFile: string | undefined) {
   const target = agentFile ? join(file.projectDir, file.id, 'subagents', agentFile) : file.path
   let s
   try {
-    s = await stat(target)
+    // path が `ファイル#会話のID` のときは、ファイル本体の状態を見る
+    s = await stat(isClaudeSource(file.source) ? target : target.split('#')[0]!)
   } catch {
     return null
   }
-  return { file, subagents, transcript: await loadTranscript(target, s.mtimeMs, s.size, agentFiles) }
+  return { file, subagents, transcript: await loadTranscript(file.source, target, s.mtimeMs, s.size, agentFiles) }
 }
 
 /** そのセッション（またはサブエージェント）で送ったプロンプトを、全件返す */

@@ -16,6 +16,7 @@ import type {
   UsageBucket,
   UsageOverview,
 } from '~~/shared/types'
+import { isClaudeSource, SOURCE_LABEL } from '~~/shared/utils/source'
 import { containsDay, toDay, type ResolvedPeriod } from '~~/shared/utils/period'
 import { bashPrefixes as commandPrefixes, loadAllFacts, type SessionFacts } from './facts'
 import { claudeDir } from './paths'
@@ -32,8 +33,15 @@ export async function loadFactSet(period: ResolvedPeriod, repositories: Reposito
   const sessions = await listSessions({ period, repositories, includeChat: options.includeChat })
   const wanted = new Set(sessions.map((s) => s.id))
   const files = (await listSessionFiles({ includeChat: options.includeChat })).filter((f) => wanted.has(f.id))
-  const facts = await loadAllFacts(files.map((f) => ({ id: f.id, path: f.path, mtimeMs: f.mtimeMs, size: f.size })))
+  const facts = await loadAllFacts(files.map((f) => ({ id: f.id, source: f.source, path: f.path, mtimeMs: f.mtimeMs, size: f.size })))
   return { sessions, facts }
+}
+
+/** Claude の記録だけにする（権限の分析・利用の改善は、Claude の設定と道具が前提） */
+export function claudeOnly(set: FactSet): FactSet {
+  const sessions = set.sessions.filter((s) => isClaudeSource(s.source))
+  const ids = new Set(sessions.map((s) => s.id))
+  return { sessions, facts: new Map([...set.facts].filter(([id]) => ids.has(id))) }
 }
 
 const add = (a: TokenUsage, b: TokenUsage): TokenUsage => ({
@@ -94,9 +102,9 @@ export function searchFacts(set: FactSet, query: string, kind: DocKind | 'all', 
 
 // ---- 使用量 ----
 
-function bucketsOf(map: Map<string, { label: string; usage: TokenUsage; ids: Set<string> }>): UsageBucket[] {
+function bucketsOf(map: Map<string, { label: string; usage: TokenUsage; ids: Set<string>; sources?: Set<SessionSource> }>): UsageBucket[] {
   return [...map]
-    .map(([key, v]) => ({ key, label: v.label, usage: v.usage, sessions: v.ids.size }))
+    .map(([key, v]) => ({ key, label: v.label, usage: v.usage, sessions: v.ids.size, ...(v.sources ? { sources: [...v.sources] } : {}) }))
     .sort((a, b) => b.usage.output + b.usage.input + b.usage.cacheCreate - (a.usage.output + a.usage.input + a.usage.cacheCreate))
 }
 
@@ -104,7 +112,8 @@ export function buildUsage(set: FactSet, period: ResolvedPeriod, repositories: R
   // セッションは期間の前後にまたがることがあるので、応答の日付で期間に絞る（from / to が空なら下限・上限なし）
   const inPeriod = (date: string) => containsDay(period, date)
   const byDay = new Map<string, { label: string; usage: TokenUsage; ids: Set<string> }>()
-  const byModel = new Map<string, { label: string; usage: TokenUsage; ids: Set<string> }>()
+  const byModel = new Map<string, { label: string; usage: TokenUsage; ids: Set<string>; sources?: Set<SessionSource> }>()
+  const byService = new Map<string, { label: string; usage: TokenUsage; ids: Set<string>; sources?: Set<SessionSource> }>()
   const byRepo = new Map<string, { label: string; usage: TokenUsage; ids: Set<string> }>()
   const byTask = new Map<string, { label: string; usage: TokenUsage; ids: Set<string> }>()
   const repoName = new Map(repositories.map((r) => [r.id, r.name]))
@@ -113,10 +122,11 @@ export function buildUsage(set: FactSet, period: ResolvedPeriod, repositories: R
   let interactive = emptyUsage()
   const top: UsageOverview['topSessions'] = []
 
-  const bump = (map: typeof byDay, key: string, label: string, usage: TokenUsage, id: string) => {
+  const bump = (map: typeof byModel, key: string, label: string, usage: TokenUsage, id: string, source?: SessionSource) => {
     const e = map.get(key) ?? { label, usage: emptyUsage(), ids: new Set<string>() }
     e.usage = add(e.usage, usage)
     e.ids.add(id)
+    if (source) (e.sources ??= new Set()).add(source)
     map.set(key, e)
   }
 
@@ -132,11 +142,12 @@ export function buildUsage(set: FactSet, period: ResolvedPeriod, repositories: R
     for (const [key, u] of inRange) {
       const [date, model] = key.split('|') as [string, string]
       bump(byDay, date, date, u, s.id)
-      bump(byModel, model, model, u, s.id)
+      bump(byModel, model, model, u, s.id, s.source)
     }
+    bump(byService, s.source, SOURCE_LABEL[s.source], usage, s.id, s.source)
     bump(byRepo, s.repositoryId ?? '-', s.repositoryId ? (repoName.get(s.repositoryId) ?? s.repositoryId) : '（未登録のディレクトリ）', usage, s.id)
     if (s.scheduledTask) bump(byTask, s.scheduledTask, s.scheduledTask, usage, s.id)
-    top.push({ id: s.id, title: s.title, scheduledTask: s.scheduledTask, usage })
+    top.push({ id: s.id, source: s.source, title: s.title, scheduledTask: s.scheduledTask, usage })
   }
   top.sort((a, b) => b.usage.output + b.usage.cacheCreate + b.usage.input - (a.usage.output + a.usage.cacheCreate + a.usage.input))
 
@@ -148,6 +159,7 @@ export function buildUsage(set: FactSet, period: ResolvedPeriod, repositories: R
     total,
     byDay: bucketsOf(byDay).sort((a, b) => a.key.localeCompare(b.key)),
     byModel: bucketsOf(byModel),
+    byService: bucketsOf(byService),
     byRepository: bucketsOf(byRepo),
     byScheduledTask: bucketsOf(byTask),
     scheduled,

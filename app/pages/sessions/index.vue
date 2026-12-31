@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import type { SessionSummary } from '~~/shared/types'
+import type { SessionSource, SessionSummary } from '~~/shared/types'
 import { periodQuery } from '~~/shared/utils/period'
+import { SESSION_SOURCES, SOURCE_LABEL } from '~~/shared/utils/source'
 
 const period = ref(lastDays(7))
 const periodParams = computed(() => periodQuery(period.value))
 const query = ref('')
 const status = ref<'all' | 'running'>('all')
 const source = ref<'all' | 'scheduled' | 'manual'>('all')
+const service = ref<'all' | SessionSource>('all')
+// Claude Chat は件数が多いため、この一覧には含めない
+const services = SESSION_SOURCES.filter((s) => s !== 'chat')
 
 const { data, refresh } = await useFetch<SessionSummary[]>('/api/sessions', { query: periodParams })
 usePolling(refresh, 5000)
@@ -15,6 +19,7 @@ const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
   return (data.value ?? []).filter((s) => {
     if (status.value === 'running' && s.status !== 'running') return false
+    if (service.value !== 'all' && s.source !== service.value) return false
     if (source.value === 'scheduled' && !s.scheduledTask) return false
     if (source.value === 'manual' && s.scheduledTask) return false
     if (!q) return true
@@ -35,6 +40,10 @@ const filtered = computed(() => {
       <select v-model="status" aria-label="状態">
         <option value="all">すべての状態</option>
         <option value="running">実行中のみ</option>
+      </select>
+      <select v-model="service" aria-label="サービス">
+        <option value="all">すべてのサービス</option>
+        <option v-for="s in services" :key="s" :value="s">{{ SOURCE_LABEL[s] }}</option>
       </select>
       <select v-model="source" aria-label="実行元">
         <option value="all">すべての実行元</option>

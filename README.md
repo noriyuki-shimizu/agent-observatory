@@ -13,6 +13,21 @@
 - [安全面](#安全面)
 - [開発](#開発)
 
+## Claude 以外のサービス（Codex・Gemini CLI・ChatGPT）
+
+| サービス | 読み方 | 読む場所（環境変数で変更） |
+|---|---|---|
+| Codex CLI | 自動 | `~/.codex/sessions`・`~/.codex/archived_sessions`（`CODEX_HOME`） |
+| Gemini CLI | 自動 | `~/.gemini/tmp/<プロジェクト>/chats`。古い版は `logs.json` の依頼だけ（`GEMINI_CLI_HOME`） |
+| Antigravity CLI | 自動 | `~/.gemini/antigravity-cli/brain/<会話>/.system_generated/logs`（`GEMINI_CLI_HOME`） |
+| ChatGPT | 「サービスの接続」で `conversations.json` を取り込む | `~/.agent-observatory/imports/chatgpt`（`OBSERVATORY_DATA_DIR`） |
+
+- 各サービスの記録は、Claude Code の記録と同じ形に直してから集計します。
+- 権限の分析・利用の改善・設定の比較・スケジュール・スキルの共有は、Claude だけが対象です。
+- Antigravity CLI は 1.6.5 の実際の記録で、依頼・応答・トークンの読み込みを確認しています。ツール実行の読み込みは未対応です。
+- 未対応: Gemini の Web 版・Mac アプリ（Google Takeout）。記録の形式を確認できていません。
+- Codex は、デスクトップアプリ（ChatGPT アプリ内の Codex。0.180.0-alpha）の実際の記録で、依頼・応答・トークンの読み込みを確認しています。ツール実行を含む記録と、Gemini CLI の新しい版の記録は、公開ソースの形式に合わせただけで未確認です。
+
 ## 起動
 
 開発するとき:

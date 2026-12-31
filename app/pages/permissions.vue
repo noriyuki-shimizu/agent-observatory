@@ -43,6 +43,7 @@ const toolMax = computed(() => Math.max(1, ...(data.value?.toolCounts ?? []).map
     <header class="page-head">
       <h1>権限の分析</h1>
       <p class="sub">
+        Claude Code の記録が対象です。
         承認ダイアログの記録そのものはログに残らないため、「実行された Bash コマンド」の頻度と、「拒否された呼び出し」から、許可リストの候補を探します。
         ここに出るのは候補です。入れるかどうかは、コマンドの中身を見て判断してください（設定は書き換えません）。
       </p>

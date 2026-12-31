@@ -54,7 +54,7 @@ const ticks = computed(() => {
         <div class="gantt__axis"><span /><div class="gantt__ticks" aria-hidden="true"><span v-for="t in ticks" :key="t.left" :style="{ left: `${t.left}%` }">{{ t.label }}</span></div></div>
         <div v-for="s in data.sessions" :key="s.id" class="gantt__row">
           <NuxtLink :to="`/sessions/${s.id}`" class="gantt__label" :title="s.title">
-            <span v-if="s.scheduledTask">⏱ </span>{{ s.title }}
+            <ServiceBadge :source="s.source" /><span v-if="s.scheduledTask">⏱ </span>{{ s.title }}
           </NuxtLink>
           <div class="gantt__track">
             <NuxtLink
