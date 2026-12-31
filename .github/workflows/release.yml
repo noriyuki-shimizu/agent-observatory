@@ -17,6 +17,9 @@ jobs:
       TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # リリースノートを、前のタグからのコミットで作るため、履歴とタグをすべて取得する
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@v4
 
@@ -45,6 +48,10 @@ jobs:
           echo "SHA256_ARM64=$(shasum -a 256 "release/Agent-Observatory-${VERSION}-arm64.zip" | cut -d' ' -f1)" >> "$GITHUB_ENV"
           echo "SHA256_X64=$(shasum -a 256 "release/Agent-Observatory-${VERSION}-x64.zip" | cut -d' ' -f1)" >> "$GITHUB_ENV"
 
+      # プルリクエストを通さずに main へ入れるため、GitHub の自動生成では差分のリンクしか載らない。コミットの件名と本文を載せる
+      - name: リリースノートを作る
+        run: bash scripts/release-notes.sh "$TAG" > release-notes.md
+
       - name: Releases に置く
         env:
           GH_TOKEN: ${{ github.token }}
@@ -52,7 +59,7 @@ jobs:
           gh release create "$TAG" \
             "release/Agent-Observatory-${VERSION}-arm64.zip" \
             "release/Agent-Observatory-${VERSION}-x64.zip" \
-            --title "$TAG" --generate-notes
+            --title "$TAG" --notes-file release-notes.md
 
       - name: cask を作る
         run: |
